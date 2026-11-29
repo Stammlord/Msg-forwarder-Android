@@ -1,0 +1,134 @@
+package ru.msgforwarder.android;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Фоновый отправитель очереди в Bark. */
+public final class RelayService extends Service {
+    private static final String CHANNEL = "relay";
+    private static final int NOTIFICATION_ID = 1;
+
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private volatile boolean running;
+    private PowerManager.WakeLock wakeLock;
+    private EventStore store;
+    private BarkSender sender;
+    private LogStore log;
+
+    static void start(Context context) {
+        Intent intent = new Intent(context, RelayService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(intent);
+        } else {
+            context.startService(intent);
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        store = new EventStore(this);
+        sender = new BarkSender(new SecretStore(this));
+        log = new LogStore(this);
+        PowerManager manager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "msgforwarder:send");
+        createChannel();
+        startForeground(NOTIFICATION_ID, buildNotification());
+        running = true;
+        executor.execute(this::loop);
+        log.append("service=started");
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        return START_STICKY;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        executor.shutdownNow();
+        if (wakeLock != null && wakeLock.isHeld()) {
+            wakeLock.release();
+        }
+        log.append("service=stopped");
+        super.onDestroy();
+    }
+
+    private void loop() {
+        while (running) {
+            EventStore.Event event = store.nextPending();
+            if (event == null) {
+                sleep(2000);
+                continue;
+            }
+            try {
+                wakeLock.acquire(10000);
+                sender.send(event);
+                store.markSent(event.key);
+                log.append("sent key=" + shortKey(event.key));
+            } catch (Throwable t) {
+                store.markFailed(event.key);
+                log.append("sendError type=" + t.getClass().getSimpleName());
+            } finally {
+                if (wakeLock.isHeld()) {
+                    wakeLock.release();
+                }
+            }
+            sleep(150);
+        }
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static String shortKey(String key) {
+        return key == null || key.length() < 8 ? "?" : key.substring(0, 8);
+    }
+
+    private void createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager.getNotificationChannel(CHANNEL) == null) {
+                NotificationChannel channel = new NotificationChannel(CHANNEL,
+                        "Работа моста", NotificationManager.IMPORTANCE_LOW);
+                manager.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    private Notification buildNotification() {
+        Notification.Builder builder;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder = new Notification.Builder(this, CHANNEL);
+        } else {
+            builder = new Notification.Builder(this);
+        }
+        return builder
+                .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                .setContentTitle("Мост VK → Bark")
+                .setContentText("Пересылка уведомлений активна")
+                .setOngoing(true)
+                .build();
+    }
+}

@@ -1,0 +1,141 @@
+package ru.msgforwarder.android;
+
+import android.app.Notification;
+import android.os.Bundle;
+import android.os.Parcelable;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
+/** Принимает уведомления VK Messenger и кладёт сообщения в персистентную очередь. */
+public final class VkRelayListener extends NotificationListenerService {
+    private static final String VK_MESSENGER = "com.vk.im";
+    private static final int MAX_TEXT = 2048;
+    private static final int MAX_MESSAGES = 20;
+
+    private EventStore store;
+    private LogStore log;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        store = new EventStore(this);
+        log = new LogStore(this);
+        RelayService.start(this);
+    }
+
+    @Override
+    public void onListenerConnected() {
+        super.onListenerConnected();
+        log.append("listener=connected");
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        super.onListenerDisconnected();
+        log.append("listener=disconnected");
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+        if (sbn == null || !VK_MESSENGER.equals(sbn.getPackageName())) {
+            return;
+        }
+        try {
+            handle(sbn);
+        } catch (Throwable t) {
+            log.append("postError type=" + t.getClass().getSimpleName());
+        }
+    }
+
+    private void handle(StatusBarNotification sbn) {
+        Notification notification = sbn.getNotification();
+        Bundle extras = notification.extras;
+        if (extras == null) {
+            return;
+        }
+        CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
+        String chat = title == null ? "" : clean(title.toString());
+        CharSequence groupId = extras.getCharSequence("group_id_extra_key");
+        if (chat.isEmpty() && groupId != null) {
+            chat = "чат " + hash(groupId.toString()).substring(0, 8);
+        }
+
+        int added = 0;
+        Parcelable[] raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (raw != null) {
+            int limit = Math.min(raw.length, MAX_MESSAGES);
+            for (int i = 0; i < limit; i++) {
+                Parcelable item = raw[i];
+                if (!(item instanceof Bundle)) {
+                    continue;
+                }
+                Bundle message = (Bundle) item;
+                CharSequence text = message.getCharSequence("text");
+                CharSequence sender = message.getCharSequence("sender");
+                long ts = message.getLong("time", sbn.getPostTime());
+                if (text == null || text.length() == 0) {
+                    continue;
+                }
+                String senderName = sender == null ? chat : clean(sender.toString());
+                if (enqueue(ts, chat, senderName, text.toString())) {
+                    added++;
+                }
+            }
+        } else {
+            CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
+            if (text != null && text.length() > 0) {
+                if (enqueue(sbn.getPostTime(), chat, chat, text.toString())) {
+                    added++;
+                }
+            }
+        }
+        if (added > 0) {
+            log.append("accepted=" + added);
+        }
+    }
+
+    private boolean enqueue(long ts, String chat, String sender, String text) {
+        String cleanText = clean(text);
+        if (cleanText.isEmpty()) {
+            return false;
+        }
+        if (cleanText.length() > MAX_TEXT) {
+            cleanText = cleanText.substring(0, MAX_TEXT);
+        }
+        String key = hash(ts + "|" + sender + "|" + cleanText);
+        return store.enqueue(key, ts, "VK", chat, sender, cleanText);
+    }
+
+    private static String clean(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\r' || c == '\n' || c == '\t') {
+                out.append(' ');
+            } else if (c >= 0x20) {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    private static String hash(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                out.append(String.format("%02x", b & 0xff));
+            }
+            return out.toString();
+        } catch (Exception ignored) {
+            return Integer.toHexString(value.hashCode());
+        }
+    }
+}

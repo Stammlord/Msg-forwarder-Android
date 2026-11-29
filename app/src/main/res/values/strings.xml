@@ -1,18 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Диагностика уведомлений</string>
-    <string name="listener_label">Диагностика VK/MAX</string>
+    <string name="app_name">VK → Bark</string>
+    <string name="listener_label">Пересылка уведомлений VK Messenger</string>
+    <string name="status_title">Статус</string>
     <string name="status_enabled">Доступ к уведомлениям: включён</string>
-    <string name="status_disabled">Доступ к уведомлениям: выключен — нажмите «Открыть доступ»</string>
+    <string name="status_disabled">Доступ к уведомлениям: выключен</string>
+    <string name="queue">В очереди: %1$d</string>
     <string name="access">Открыть доступ к уведомлениям</string>
-    <string name="refresh">Обновить статус</string>
-    <string name="all_packages">Логировать все приложения (только имена package)</string>
-    <string name="marker_label">Контрольное сообщение ( логируется целиком ):</string>
-    <string name="show">Показать лог</string>
-    <string name="share">Отправить лог</string>
-    <string name="clear">Очистить лог</string>
-    <string name="log_subject">Диагностический лог VK/MAX</string>
-    <string name="log_body">Обезличенный лог метаданных уведомлений. Текст сообщений не содержится, кроме контрольного сообщения, заданного в приложении.</string>
+    <string name="bark_server">Адрес Bark-сервера</string>
+    <string name="bark_device">Device key Bark</string>
+    <string name="bark_title">Заголовок</string>
+    <string name="bark_group">Группа</string>
+    <string name="bark_sound">Звук</string>
+    <string name="encrypt">Шифровать сообщение (AES-128-CBC)</string>
+    <string name="encrypt_key">Ключ шифрования (ровно 16 символов)</string>
+    <string name="save">Сохранить</string>
+    <string name="test">Тестовая отправка</string>
+    <string name="share_log">Отправить лог</string>
+    <string name="refresh">Обновить</string>
+    <string name="hint">Работает только VK Messenger (com.vk.im). Уведомления VK и MAX должны быть включены в системных настройках. Сводки «N сообщений» пересылаются как есть.</string>
+    <string name="log_subject">Лог моста VK → Bark</string>
+    <string name="log_body">Диагностический лог без текста сообщений.</string>
     <string name="share_title">Отправить лог через</string>
-    <string name="hint">Включите уведомления VK и MAX и их каналы сообщений. Лог содержит только метаданные: package, канал, group key, длины extras.</string>
 </resources>

@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Единственное разрешение: системная привязка слушателя уведомлений. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
@@ -20,7 +23,7 @@
         </activity>
 
         <service
-            android:name=".DiagnosticNotificationListener"
+            android:name=".VkRelayListener"
             android:label="@string/listener_label"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
@@ -29,9 +32,21 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".RelayService"
+            android:exported="false" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name=".LogProvider"
-            android:authorities="${applicationId}.logprovider"
+            android:authorities="ru.msgforwarder.android.logprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
 

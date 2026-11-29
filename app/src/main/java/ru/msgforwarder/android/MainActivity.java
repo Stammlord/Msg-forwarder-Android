@@ -4,62 +4,78 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.ClipData;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.text.Editable;
-import android.text.TextWatcher;
+import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
-    private static final String PREFS = "diagnostic";
-    private static final String KEY_MARKER = "marker";
-    private static final String KEY_ALL_PACKAGES = "all_packages";
-
-    private LogStore logStore;
+    private SecretStore store;
+    private EventStore events;
     private TextView statusView;
-    private TextView logView;
+    private TextView queueView;
+    private CheckBox encryptBox;
+    private View keyLabel;
+    private EditText keyField;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        logStore = new LogStore(this);
+
+        store = new SecretStore(this);
+        events = new EventStore(this);
         statusView = findViewById(R.id.status);
-        logView = findViewById(R.id.log);
+        queueView = findViewById(R.id.queue);
 
-        EditText marker = findViewById(R.id.marker);
-        marker.setText(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_MARKER, "TEST 123"));
-        marker.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
-            @Override public void afterTextChanged(Editable s) {
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                        .putString(KEY_MARKER, s.toString()).apply();
-            }
-        });
+        EditText server = findViewById(R.id.server);
+        EditText device = findViewById(R.id.device);
+        EditText title = findViewById(R.id.title);
+        EditText group = findViewById(R.id.group);
+        EditText sound = findViewById(R.id.sound);
+        EditText key = findViewById(R.id.encrypt_key);
+        keyLabel = findViewById(R.id.encrypt_key_label);
+        keyField = key;
 
-        CheckBox allPackages = findViewById(R.id.all_packages);
-        allPackages.setChecked(getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getBoolean(KEY_ALL_PACKAGES, false));
-        allPackages.setOnCheckedChangeListener((button, checked) ->
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                        .putBoolean(KEY_ALL_PACKAGES, checked).apply());
+        server.setText(store.get("bark_server", "https://api.day.app"));
+        device.setText(store.getSecret("bark_device_key", ""));
+        title.setText(store.get("bark_title", "VK Messenger"));
+        group.setText(store.get("bark_group", ""));
+        sound.setText(store.get("bark_sound", ""));
+        key.setText(store.getSecret("bark_key", ""));
+
+        encryptBox = findViewById(R.id.encrypt);
+        encryptBox.setChecked(store.getBoolean("bark_encrypt", false));
+        encryptBox.setOnCheckedChangeListener((button, checked) -> updateKeyVisibility());
+        updateKeyVisibility();
 
         findViewById(R.id.access).setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        findViewById(R.id.refresh).setOnClickListener(v -> refresh());
-        findViewById(R.id.show).setOnClickListener(v ->
-                logView.setText(logStore.tail(200)));
-        findViewById(R.id.clear).setOnClickListener(v -> {
-            logStore.clear();
-            logView.setText("");
+
+        findViewById(R.id.save).setOnClickListener(v -> {
+            store.put("bark_server", server.getText().toString().trim());
+            store.putSecret("bark_device_key", device.getText().toString().trim());
+            store.put("bark_title", title.getText().toString().trim());
+            store.put("bark_group", group.getText().toString().trim());
+            store.put("bark_sound", sound.getText().toString().trim());
+            store.putBoolean("bark_encrypt", encryptBox.isChecked());
+            store.putSecret("bark_key", key.getText().toString().trim());
+            refresh();
         });
-        Button share = findViewById(R.id.share);
-        share.setOnClickListener(v -> shareLog());
+
+        findViewById(R.id.test).setOnClickListener(v -> {
+            long now = System.currentTimeMillis();
+            events.enqueue("test-" + now, now, "VK", "Тест", "", "Проверка VK → Bark");
+            refresh();
+        });
+
+        findViewById(R.id.refresh).setOnClickListener(v -> refresh());
+        findViewById(R.id.share).setOnClickListener(v -> shareLog());
+
+        RelayService.start(this);
         refresh();
     }
 
@@ -69,10 +85,15 @@ public final class MainActivity extends Activity {
         refresh();
     }
 
+    private void updateKeyVisibility() {
+        int visibility = encryptBox.isChecked() ? View.VISIBLE : View.GONE;
+        keyLabel.setVisibility(visibility);
+        keyField.setVisibility(visibility);
+    }
+
     private void refresh() {
-        boolean enabled = listenerEnabled();
-        statusView.setText(enabled ? R.string.status_enabled : R.string.status_disabled);
-        logView.setText(logStore.tail(200));
+        statusView.setText(listenerEnabled() ? R.string.status_enabled : R.string.status_disabled);
+        queueView.setText(getString(R.string.queue, events.pendingCount()));
     }
 
     private boolean listenerEnabled() {
@@ -80,7 +101,7 @@ public final class MainActivity extends Activity {
         if (flat == null) {
             return false;
         }
-        ComponentName component = new ComponentName(this, DiagnosticNotificationListener.class);
+        ComponentName component = new ComponentName(this, VkRelayListener.class);
         return flat.contains(component.getClassName());
     }
 
