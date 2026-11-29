@@ -13,7 +13,7 @@
 | Зависимости | нет (только платформенные API) |
 | Debug APK | 28 372 байт |
 | Release APK (unsigned) | 16 560 байт, R8 включён |
-| SHA-256 release | `5350B41D6989D456B4424A04DE3C54492902F399100DC468D72015BBFF7C584E` |
+| SHA-256 release | `F3BA9A1508130F3775A6CC436FD5936DF334295AC7C04952DC000D947303341A` |
 
 `assembleDebug` и `assembleRelease` — BUILD SUCCESSFUL. `aapt dump badging` подтверждает `sdkVersion:28`, `targetSdkVersion:28` и единственное разрешение.
 
@@ -44,6 +44,8 @@
   → приватный файл /data/data/ru.msgforwarder.android/files/diagnostic.log
   → кнопка «Отправить лог» → ACTION_SEND + content://.../log → выбранное приложение
 ```
+
+Для `android.messages` (`EXTRA_MESSAGES`) лог пишет только количество сообщений и длины полей каждого `MessagingStyle.Message` (sender/text), не сам текст. Маркер инициализируется при старте сервиса (`TEST 123`), поэтому контрольное сообщение записывается целиком только при точном совпадении.
 
 В лог **не попадают по умолчанию**: текст сообщений, имена отправителей, токены, контакты, история. `groupKey` пишется только как длина и хэш. В лог попадают: package, id, keyHash (hashCode), время, channelId, флаги, список ключей `extras` с типами и длинами, длины title/text.
 

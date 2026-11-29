@@ -55,10 +55,18 @@ Android → HTTPS POST /ingest (токен + HMAC/mTLS) → Msg-forwarder-Go (и
 3. **`BootReceiver` + foreground `Service`.** Постоянный уведомление-индикатор, `START_STICKY`, `WakeLock` только на обработку события, `AlarmManager`/`JobScheduler` для heartbeat. Инструкция пользователю: ignore battery optimization + автозапуск в OEM-прошивке.
 4. **Обязательные условия на телефоне.** Уведомления VK и MAX должны быть включены: системой (Настройки → Уведомления → VK/MAX) и в настройках самих приложений. Должен быть включён канал уведомлений о сообщениях (Android 8+ позволяет отключать каналы по отдельности) и предпросмотр содержимого — иначе в `extras` не будет текста и имени отправителя. Беззвучный режим и DND допустимы: они меняют только способ показа, но не снимают публикацию уведомления. Если уведомления отключены, `NotificationListenerService` не получает событий и мост не работает; альтернативы через API VK/MAX нет, accessibility тоже не поможет, если приложение не публикует уведомление. В UI добавить проверку и подсказку.
 
+### Факты по логу VK Messenger (T02, 2026-11-29)
+
+- Канал `private_messages_ver2` — сообщения; остальные каналы VK Messenger можно отсечь.
+- `StatusBarNotification.getKey()` и `id=1` постоянны: одно уведомление перепубликуется для каждого нового сообщения (`posted` → `removed`). Ключ дедупликации — `package | postTime | хэш текста`, **не** notification key.
+- Источники текста: `EXTRA_TEXT` (последнее сообщение/сводка) и `EXTRA_MESSAGES` — массив `Parcelable`, разбирается через `Notification.MessagingStyle.Message.getMessagesFromBundleArray()`; каждый элемент содержит `text`, `sender`, `timestamp`, `dataUri`. Это основной путь для разделения склеенных сообщений.
+- Идентификаторы: `android.title` (отправитель), `android.selfDisplayName`, `group_id_extra_key` (чат/группа, может быть `null`), `android.isGroupConversation`, `android.subText` (признак сводки), `android.largeIcon` (аватар).
+- VK Messenger собирается с `androidx.core.app.extra.COMPAT_TEMPLATE` — это его внутренняя зависимость, наше приложение AndroidX не использует.
+
 ## Надёжность и дедупликация
 
 - Персистентная SQLite-очередь: `event_id`, `ts`, `source`, `chat`, `sender`, `text`, attachment (опционально), `status`, `attempts`, `last_error`. At-least-once, один in-flight на получателя для сохранения порядка, backoff, ограничение размера (5000 записей / 10 МБ, старые удаляются).
-- Ключ события: `device_id | package | notification_key | when | хэш текста`. Повтор с тем же ключом игнорируется; при изменённом тексте в v1 игнорируем (уведомление часто перепубликуется при прочтении), в v2 — помечаем как редактирование.
+- Ключ события: `device_id | package | postTime | хэш текста`. Notification key у VK Messenger постоянный (`id=1`), поэтому он в ключ не входит. Повтор с тем же ключом игнорируется; при изменённом тексте в v1 игнорируем (уведомление часто перепубликуется при прочтении), в v2 — помечаем как редактирование.
 - На приёмнике B — кольцевой кэш последних N `event_id` (аналог `idCache` из `Msg-forwarder-Go/util.go`).
 - Heartbeat с версией, зарядом и счётчиками; тревога при «старом» heartbeat.
 

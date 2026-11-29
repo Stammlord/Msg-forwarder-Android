@@ -2,8 +2,11 @@ package ru.msgforwarder.android;
 
 import android.app.Notification;
 import android.os.Bundle;
+import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+
+import java.util.List;
 
 /** Слушает только VK/MAX и пишет обезличенные метаданные уведомлений. */
 public final class DiagnosticNotificationListener extends NotificationListenerService {
@@ -19,6 +22,11 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
     public void onCreate() {
         super.onCreate();
         logStore = new LogStore(this);
+        // Сервис может стартовать раньше Activity — инициализируем маркер здесь.
+        if (!getSharedPreferences(PREFS, MODE_PRIVATE).contains(KEY_MARKER)) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_MARKER, "TEST 123").apply();
+        }
     }
 
     @Override
@@ -68,7 +76,28 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
             CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
             CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
             line.append(" titleLen=").append(length(title))
-                    .append(" textLen=").append(length(text));
+                    .append(" textLen=").append(length(text))
+                    .append(" subTextLen=").append(length(extras.getCharSequence(Notification.EXTRA_SUB_TEXT)))
+                    .append(" selfLen=").append(length(extras.getCharSequence("android.selfDisplayName")))
+                    .append(" isGroup=").append(extras.getBoolean("android.isGroupConversation", false));
+
+            CharSequence groupId = extras.getCharSequence("group_id_extra_key");
+            line.append(" groupIdLen=").append(length(groupId))
+                    .append(" groupIdHash=").append(hash(groupId == null ? null : groupId.toString()));
+
+            Parcelable[] rawMessages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+            if (rawMessages != null) {
+                List<Notification.MessagingStyle.Message> messages =
+                        Notification.MessagingStyle.Message.getMessagesFromBundleArray(rawMessages);
+                line.append(" messagingCount=").append(messages.size());
+                for (Notification.MessagingStyle.Message message : messages) {
+                    line.append(" [msg]senderLen=").append(length(message.getSender()))
+                            .append(" textLen=").append(length(message.getText()))
+                            .append(" ts=").append(message.getTimestamp())
+                            .append(" hasData=").append(message.getDataUri() != null);
+                    appendMarker(line, message.getText(), getMarker());
+                }
+            }
             appendMarker(line, text, getMarker());
         } else {
             line.append(" extras=null");
@@ -119,6 +148,9 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
         }
         if (value instanceof byte[]) {
             return ((byte[]) value).length;
+        }
+        if (value instanceof Object[]) {
+            return ((Object[]) value).length;
         }
         if (value instanceof Number) {
             return String.valueOf(value).length();
