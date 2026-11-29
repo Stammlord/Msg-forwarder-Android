@@ -8,6 +8,7 @@ import android.service.notification.StatusBarNotification;
 /** Слушает только VK/MAX и пишет обезличенные метаданные уведомлений. */
 public final class DiagnosticNotificationListener extends NotificationListenerService {
     private static final String VK = "com.vkontakte.android";
+    private static final String VK_MESSENGER = "com.vk.im";
     private static final String MAX = "ru.oneme.app";
     private static final String PREFS = "diagnostic";
     private static final String KEY_MARKER = "marker";
@@ -35,7 +36,7 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         String pkg = sbn.getPackageName();
-        if (!VK.equals(pkg) && !MAX.equals(pkg)) {
+        if (!VK.equals(pkg) && !VK_MESSENGER.equals(pkg) && !MAX.equals(pkg)) {
             return;
         }
         Notification notification = sbn.getNotification();
@@ -78,7 +79,7 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         String pkg = sbn.getPackageName();
-        if (!VK.equals(pkg) && !MAX.equals(pkg)) {
+        if (!VK.equals(pkg) && !VK_MESSENGER.equals(pkg) && !MAX.equals(pkg)) {
             return;
         }
         logStore.append("removed pkg=" + pkg

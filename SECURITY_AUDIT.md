@@ -12,8 +12,8 @@
 | AGP / Gradle | 8.7.3 / 8.11.1 |
 | Зависимости | нет (только платформенные API) |
 | Debug APK | 28 372 байт |
-| Release APK (unsigned) | 16 264 байт, R8 включён |
-| SHA-256 release | `42D5E35495B83992BE01FC346A4D062D8D351AE49806B415E59F34DE7E71BE07` |
+| Release APK (unsigned) | 16 560 байт, R8 включён |
+| SHA-256 release | `5350B41D6989D456B4424A04DE3C54492902F399100DC468D72015BBFF7C584E` |
 
 `assembleDebug` и `assembleRelease` — BUILD SUCCESSFUL. `aapt dump badging` подтверждает `sdkVersion:28`, `targetSdkVersion:28` и единственное разрешение.
 
@@ -38,7 +38,7 @@
 ## 3. Потоки данных
 
 ```
-Уведомления VK (com.vkontakte.android) / MAX (ru.oneme.app)
+Уведомления VK (com.vkontakte.android), VK Messenger (com.vk.im) / MAX (ru.oneme.app)
   → onNotificationPosted: whitelist package, всё остальное игнорируется
   → разбор extras: только ключи, типы и длины значений
   → приватный файл /data/data/ru.msgforwarder.android/files/diagnostic.log
