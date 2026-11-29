@@ -7,7 +7,6 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 import java.security.KeyStore;
-import java.security.SecureRandom;
 import java.nio.charset.StandardCharsets;
 
 import javax.crypto.Cipher;
@@ -85,10 +84,15 @@ final class SecretStore {
             value = "";
         }
         try {
-            byte[] iv = new byte[12];
-            new SecureRandom().nextBytes(iv);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key(), new GCMParameterSpec(128, iv));
+            // Android Keystore сам генерирует IV для GCM — передавать его нельзя.
+            cipher.init(Cipher.ENCRYPT_MODE, key());
+            byte[] iv = cipher.getIV();
+            if (iv == null || iv.length != 12) {
+                lastError = "Keystore не вернул IV";
+                logError("write " + key);
+                return false;
+            }
             byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
             byte[] packed = new byte[iv.length + encrypted.length];
             System.arraycopy(iv, 0, packed, 0, iv.length);
