@@ -9,6 +9,9 @@
     <string name="sent">Отправлено: %1$d</string>
     <string name="failed">Ошибок: %1$d</string>
     <string name="log_tail_title">Последние записи лога:</string>
+    <string name="test_queued">Тестовое сообщение в очереди</string>
+    <string name="test_sent">Тестовое сообщение отправлено</string>
+    <string name="test_failed">Тестовое сообщение не отправлено</string>
     <string name="access">Открыть доступ к уведомлениям</string>
     <string name="bark_server">Адрес Bark-сервера</string>
     <string name="bark_device">Device key Bark</string>
@@ -21,8 +24,8 @@
     <string name="encrypt">Шифровать сообщение (AES-128-CBC)</string>
     <string name="encrypt_key">Ключ шифрования (ровно 16 символов)</string>
     <string name="save">Сохранить</string>
-    <string name="test">Тестовая отправка</string>
-    <string name="share_log">Отправить лог</string>
+    <string name="test">Тест</string>
+    <string name="share_log">Лог</string>
     <string name="refresh">Обновить</string>
     <string name="hint">Работает только VK Messenger (com.vk.im). Уведомления VK и MAX должны быть включены в системных настройках. Сводки «N сообщений» пересылаются как есть.</string>
     <string name="log_subject">Лог моста VK → Bark</string>

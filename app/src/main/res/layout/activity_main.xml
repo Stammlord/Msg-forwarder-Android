@@ -156,6 +156,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:singleLine="true"
+                android:textSize="13sp"
                 android:text="@string/save" />
 
             <Button
@@ -163,6 +165,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:singleLine="true"
+                android:textSize="13sp"
                 android:text="@string/test" />
         </LinearLayout>
 
@@ -177,6 +181,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:singleLine="true"
+                android:textSize="13sp"
                 android:text="@string/refresh" />
 
             <Button
@@ -184,6 +190,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:singleLine="true"
+                android:textSize="13sp"
                 android:text="@string/share_log" />
         </LinearLayout>
 

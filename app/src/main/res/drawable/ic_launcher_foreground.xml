@@ -5,34 +5,27 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Прямая линия раздела -->
+    <!-- Крупный знак VK в синей половине -->
     <path
-        android:pathData="M-2,110 L110,-2"
+        android:pathData="M20,40 L34,70 L48,40"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="5"
-        android:strokeLineCap="butt" />
-
-    <!-- Уменьшенный знак VK рядом с линией -->
-    <path
-        android:pathData="M20,24 L31,42 L42,24"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="6"
+        android:strokeWidth="8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M49,24 L49,42 M61,25 L49,36 M53,32 L58,42"
+        android:pathData="M50,40 L50,70 M66,41 L50,58 M56,53 L66,70"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="6"
+        android:strokeWidth="8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 
-    <!-- Колокольчик Bark в правой половине -->
+    <!-- Колокольчик Bark в оранжевой половине -->
     <path
-        android:pathData="M62,68 C62,60 84,60 84,68 L87,72 L59,72 Z"
+        android:pathData="M64,70 C64,62 86,62 86,70 L89,74 L61,74 Z"
         android:fillColor="#FFFFFF" />
     <path
-        android:pathData="M66,74 Q73,81 80,74"
+        android:pathData="M68,76 Q75,83 82,76"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="3"
+        android:strokeWidth="4"
         android:strokeLineCap="round" />
 </vector>

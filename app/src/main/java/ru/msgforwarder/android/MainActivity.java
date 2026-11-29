@@ -1,9 +1,11 @@
 package ru.msgforwarder.android;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -32,6 +34,22 @@ public final class MainActivity extends Activity {
     private View keyLabel;
     private EditText keyField;
     private EditText deviceField;
+    private boolean receiverRegistered;
+    private final BroadcastReceiver resultReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, Intent intent) {
+            String key = intent.getStringExtra(RelayService.EXTRA_KEY);
+            if (key == null || !key.startsWith("test-")) {
+                return;
+            }
+            if (RelayService.ACTION_SENT.equals(intent.getAction())) {
+                Toast.makeText(context, R.string.test_sent, Toast.LENGTH_SHORT).show();
+            } else if (RelayService.ACTION_FAILED.equals(intent.getAction())) {
+                Toast.makeText(context, R.string.test_failed, Toast.LENGTH_LONG).show();
+            }
+            refresh();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -168,7 +186,9 @@ public final class MainActivity extends Activity {
         findViewById(R.id.test).setOnClickListener(v -> {
             long now = System.currentTimeMillis();
             events.enqueue("test-" + now, now, "VK", "Тест", "", "Проверка VK → Bark");
+            RelayService.wake(this);
             refresh();
+            Toast.makeText(this, R.string.test_queued, Toast.LENGTH_SHORT).show();
         });
 
         findViewById(R.id.refresh).setOnClickListener(v -> refresh());
@@ -181,7 +201,23 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (!receiverRegistered) {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(RelayService.ACTION_SENT);
+            filter.addAction(RelayService.ACTION_FAILED);
+            registerReceiver(resultReceiver, filter);
+            receiverRegistered = true;
+        }
         refresh();
+    }
+
+    @Override
+    protected void onPause() {
+        if (receiverRegistered) {
+            unregisterReceiver(resultReceiver);
+            receiverRegistered = false;
+        }
+        super.onPause();
     }
 
     private void logSaveError(String stage, String detail) {

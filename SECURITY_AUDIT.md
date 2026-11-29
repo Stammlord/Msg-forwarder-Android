@@ -10,7 +10,7 @@
 | `minSdk`/`targetSdk` | 28/28 (Android 9) |
 | `compileSdk` / AGP / Gradle | 35 / 8.7.3 / 8.11.1 |
 | Зависимости | нет (только платформенные API) |
-| SHA-256 release unsigned | `E210AAED0855E5AF0421C47AE280C8F32AE0964C216970AED6ABCCCE71EDCBB4` |
+| SHA-256 release unsigned | `09CD2ABABEA2609025E16A91033FA61816DDEF14D363584C8C87FC48F45C6556` |
 | Release | R8 включён, unsigned — для установки нужен debug APK или подпись |
 
 ## 2. Разрешения

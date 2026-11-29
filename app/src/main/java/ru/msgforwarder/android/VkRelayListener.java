@@ -108,6 +108,7 @@ public final class VkRelayListener extends NotificationListenerService {
         }
         if (added > 0) {
             log.append("accepted=" + added);
+            RelayService.wake(this);
         }
     }
 

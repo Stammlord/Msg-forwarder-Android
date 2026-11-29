@@ -20,6 +20,11 @@ import java.util.concurrent.Executors;
 public final class RelayService extends Service {
     private static final String CHANNEL = "relay";
     private static final int NOTIFICATION_ID = 1;
+    static final String ACTION_SENT = "ru.msgforwarder.android.SENT";
+    static final String ACTION_FAILED = "ru.msgforwarder.android.FAILED";
+    static final String EXTRA_KEY = "event_key";
+
+    private static volatile boolean wakeRequested;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile boolean running;
@@ -35,6 +40,19 @@ public final class RelayService extends Service {
         } else {
             context.startService(intent);
         }
+    }
+
+    /** Разбудить рабочий поток сразу после постановки события в очередь. */
+    static void wake(Context context) {
+        wakeRequested = true;
+        start(context);
+    }
+
+    private void notifyResult(String action, String key) {
+        Intent intent = new Intent(action);
+        intent.setPackage(getPackageName());
+        intent.putExtra(EXTRA_KEY, key);
+        sendBroadcast(intent);
     }
 
     @Override
@@ -78,7 +96,11 @@ public final class RelayService extends Service {
             try {
                 EventStore.Event event = store.nextPending();
                 if (event == null) {
-                    sleep(2000);
+                    // Ждём не дольше 100 мс, но сразу просыпаемся по wake().
+                    for (int i = 0; i < 20 && running && !wakeRequested; i++) {
+                        sleep(100);
+                    }
+                    wakeRequested = false;
                     continue;
                 }
                 try {
@@ -86,9 +108,11 @@ public final class RelayService extends Service {
                     sender.send(event);
                     store.markSent(event.key);
                     log.append("sent key=" + shortKey(event.key));
+                    notifyResult(ACTION_SENT, event.key);
                 } catch (Throwable t) {
                     store.markFailed(event.key);
                     log.append("sendError " + LogStore.describe(t));
+                    notifyResult(ACTION_FAILED, event.key);
                 } finally {
                     if (wakeLock.isHeld()) {
                         wakeLock.release();
