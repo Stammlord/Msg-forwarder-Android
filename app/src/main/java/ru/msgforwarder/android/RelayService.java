@@ -72,25 +72,31 @@ public final class RelayService extends Service {
 
     private void loop() {
         while (running) {
-            EventStore.Event event = store.nextPending();
-            if (event == null) {
-                sleep(2000);
-                continue;
-            }
             try {
-                wakeLock.acquire(10000);
-                sender.send(event);
-                store.markSent(event.key);
-                log.append("sent key=" + shortKey(event.key));
-            } catch (Throwable t) {
-                store.markFailed(event.key);
-                log.append("sendError type=" + t.getClass().getSimpleName());
-            } finally {
-                if (wakeLock.isHeld()) {
-                    wakeLock.release();
+                EventStore.Event event = store.nextPending();
+                if (event == null) {
+                    sleep(2000);
+                    continue;
                 }
+                try {
+                    wakeLock.acquire(10000);
+                    sender.send(event);
+                    store.markSent(event.key);
+                    log.append("sent key=" + shortKey(event.key));
+                } catch (Throwable t) {
+                    store.markFailed(event.key);
+                    log.append("sendError type=" + t.getClass().getSimpleName());
+                } finally {
+                    if (wakeLock.isHeld()) {
+                        wakeLock.release();
+                    }
+                }
+                sleep(150);
+            } catch (Throwable t) {
+                // Ошибка БД или цикла не должна убивать рабочий поток.
+                log.append("loopError type=" + t.getClass().getSimpleName());
+                sleep(1000);
             }
-            sleep(150);
         }
     }
 

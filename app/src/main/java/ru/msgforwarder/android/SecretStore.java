@@ -23,6 +23,7 @@ final class SecretStore {
 
     private final SharedPreferences prefs;
     private final Context context;
+    private String lastError = "";
 
     SecretStore(Context context) {
         this.context = context.getApplicationContext();
@@ -36,6 +37,10 @@ final class SecretStore {
         }
         try {
             byte[] packed = Base64.decode(encoded, Base64.DEFAULT);
+            if (packed.length < 12) {
+                lastError = " поврежденная зашифрованная запись";
+                return fallback;
+            }
             byte[] iv = new byte[12];
             byte[] encrypted = new byte[packed.length - 12];
             System.arraycopy(packed, 0, iv, 0, 12);
@@ -43,9 +48,23 @@ final class SecretStore {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, iv));
             return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
             return fallback;
         }
+    }
+
+    boolean verifySecret(String key, String expected) {
+        String actual = getSecret(key, null);
+        if (expected == null ? actual == null : expected.equals(actual)) {
+            return true;
+        }
+        if (actual == null) {
+            lastError = "секрет не прочитан";
+        } else {
+            lastError = "значение не совпало";
+        }
+        return false;
     }
 
     boolean putSecret(String key, String value) {
@@ -62,11 +81,20 @@ final class SecretStore {
             System.arraycopy(iv, 0, packed, 0, iv.length);
             System.arraycopy(encrypted, 0, packed, iv.length, encrypted.length);
             // commit() — чтобы результат можно было проверить сразу после нажатия «Сохранить».
-            return prefs.edit().putString("enc_" + key, Base64.encodeToString(packed, Base64.DEFAULT)).commit();
-        } catch (Exception ignored) {
+            boolean ok = prefs.edit().putString("enc_" + key, Base64.encodeToString(packed, Base64.DEFAULT)).commit();
+            if (!ok) {
+                lastError = "commit failed";
+            }
+            return ok;
+        } catch (Exception e) {
             // Секрет останется незаписанным — лучше так, чем в открытом виде.
+            lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
             return false;
         }
+    }
+
+    String getLastError() {
+        return lastError;
     }
 
     boolean hasSecret(String key) {

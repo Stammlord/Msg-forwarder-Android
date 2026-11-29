@@ -22,6 +22,8 @@ final class EventStore extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
+        // Удаленные строки должны возвращать место в файле БД, иначе флеш растет бесконтрольно.
+        db.execSQL("PRAGMA auto_vacuum=FULL");
         db.execSQL("CREATE TABLE " + TABLE + " ("
                 + "event_key TEXT PRIMARY KEY, ts INTEGER, source TEXT, chat TEXT, sender TEXT, "
                 + "text TEXT, status INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0)");
