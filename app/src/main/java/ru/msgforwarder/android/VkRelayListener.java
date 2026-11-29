@@ -6,6 +6,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Parcelable;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
@@ -37,26 +39,40 @@ public final class VkRelayListener extends NotificationListenerService {
             return;
         }
         lastReconnect = now;
-        LogStore log = new LogStore(context);
-        ComponentName component = new ComponentName(context, VkRelayListener.class);
+        final Context app = context.getApplicationContext();
+        final LogStore log = new LogStore(app);
+        final ComponentName component = new ComponentName(app, VkRelayListener.class);
         try {
             requestRebind(component);
             log.append("listener=rebindRequested");
         } catch (Throwable t) {
             log.append("listener=rebindError " + LogStore.describe(t));
         }
-        try {
-            PackageManager pm = context.getPackageManager();
-            pm.setComponentEnabledSetting(component,
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP);
-            pm.setComponentEnabledSetting(component,
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                    PackageManager.DONT_KILL_APP);
-            log.append("listener=componentToggled");
-        } catch (Throwable t) {
-            log.append("listener=toggleError " + LogStore.describe(t));
-        }
+        // Мгновенное DISABLED→ENABLED прошивка может «свернуть» и не перепривязать слушатель.
+        // Разносим переключение по времени, не открывая системные настройки.
+        Handler handler = new Handler(Looper.getMainLooper());
+        handler.postDelayed(() -> {
+            try {
+                app.getPackageManager().setComponentEnabledSetting(component,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP);
+                log.append("listener=componentDisabled");
+            } catch (Throwable t) {
+                log.append("listener=toggleError " + LogStore.describe(t));
+            }
+            handler.postDelayed(() -> {
+                try {
+                    app.getPackageManager().setComponentEnabledSetting(component,
+                            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                            PackageManager.DONT_KILL_APP);
+                    log.append("listener=componentToggled");
+                    requestRebind(component);
+                    log.append("listener=rebindRequested");
+                } catch (Throwable t) {
+                    log.append("listener=toggleError " + LogStore.describe(t));
+                }
+            }, 1000L);
+        }, 1000L);
     }
 
     static boolean isConnected() {

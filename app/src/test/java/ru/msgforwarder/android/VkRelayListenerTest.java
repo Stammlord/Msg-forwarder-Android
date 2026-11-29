@@ -307,8 +307,12 @@ public final class VkRelayListenerTest {
         new LogStore(context).clear();
 
         VkRelayListener.reconnect(context);
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
 
-        assertTrue(new LogStore(context).tail(10).contains("listener=componentToggled"));
+        String log = new LogStore(context).tail(10);
+        assertTrue(log.contains("listener=componentDisabled"));
+        assertTrue(log.contains("listener=componentToggled"));
     }
 
     private List<EventStore.Event> drain() {

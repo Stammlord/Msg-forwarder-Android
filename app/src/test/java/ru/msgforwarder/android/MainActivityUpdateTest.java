@@ -81,12 +81,19 @@ public final class MainActivityUpdateTest {
     }
 
     @Test
-    public void statusOpensAccessSettingsWhenListenerIsDown() {
+    public void statusDoesNotOpenSettingsAutomatically() {
         Settings.Secure.putString(activity.getContentResolver(), "enabled_notification_listeners",
                 new ComponentName(activity, VkRelayListener.class).flattenToString());
 
         activity.findViewById(R.id.refresh).performClick();
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
+
+        assertEquals(null, shadowOf(activity).getNextStartedActivity());
+    }
+
+    @Test
+    public void listenerSettingsButtonOpensSystemSettings() {
+        activity.findViewById(R.id.open_listener_settings).performClick();
 
         Intent started = shadowOf(activity).getNextStartedActivity();
         assertNotNull(started);

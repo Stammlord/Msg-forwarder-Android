@@ -110,8 +110,10 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Секреты недоступны, введите их заново", Toast.LENGTH_LONG).show();
         }
 
-        findViewById(R.id.access).setOnClickListener(v ->
-                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        android.view.View.OnClickListener openAccess = v ->
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        findViewById(R.id.access).setOnClickListener(openAccess);
+        findViewById(R.id.open_listener_settings).setOnClickListener(openAccess);
 
         findViewById(R.id.save).setOnClickListener(v -> {
             String deviceValue = device.getText().toString().trim();
@@ -202,7 +204,6 @@ public final class MainActivity extends Activity {
         findViewById(R.id.refresh).setOnClickListener(v -> {
             VkRelayListener.reconnect(this);
             refresh();
-            mainHandler.postDelayed(this::checkListenerRecovery, 2000L);
         });
         findViewById(R.id.share).setOnClickListener(v -> shareLog());
         findViewById(R.id.update_app).setOnClickListener(v -> startUpdate());
@@ -282,21 +283,6 @@ public final class MainActivity extends Activity {
         }
         ComponentName component = new ComponentName(this, VkRelayListener.class);
         return flat.contains(component.getClassName());
-    }
-
-    /** Если автоматическая перепривязка не помогла — ведём пользователя к ручному переключателю. */
-    private void checkListenerRecovery() {
-        if (!listenerEnabled() || VkRelayListener.isConnected()) {
-            return;
-        }
-        updateStatus.setText(R.string.status_toggle_hint);
-        log.append("listener=openSettings");
-        try {
-            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-        } catch (Exception e) {
-            updateStatus.setText(getString(R.string.update_error, LogStore.describe(e)));
-            log.append("listener=settingsError " + LogStore.describe(e));
-        }
     }
 
     private void showCurrentVersion() {
