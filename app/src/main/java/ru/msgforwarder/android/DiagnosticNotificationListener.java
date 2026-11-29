@@ -1,0 +1,135 @@
+package ru.msgforwarder.android;
+
+import android.app.Notification;
+import android.os.Bundle;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+/** Слушает только VK/MAX и пишет обезличенные метаданные уведомлений. */
+public final class DiagnosticNotificationListener extends NotificationListenerService {
+    private static final String VK = "com.vkontakte.android";
+    private static final String MAX = "ru.oneme.app";
+    private static final String PREFS = "diagnostic";
+    private static final String KEY_MARKER = "marker";
+
+    private LogStore logStore;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        logStore = new LogStore(this);
+    }
+
+    @Override
+    public void onListenerConnected() {
+        super.onListenerConnected();
+        logStore.append("event=connected");
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        super.onListenerDisconnected();
+        logStore.append("event=disconnected");
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+        String pkg = sbn.getPackageName();
+        if (!VK.equals(pkg) && !MAX.equals(pkg)) {
+            return;
+        }
+        Notification notification = sbn.getNotification();
+        Bundle extras = notification.extras;
+
+        StringBuilder line = new StringBuilder();
+        line.append("posted pkg=").append(pkg)
+                .append(" id=").append(sbn.getId())
+                .append(" keyHash=").append(hash(sbn.getKey()))
+                .append(" postTime=").append(sbn.getPostTime())
+                .append(" channel=").append(notification.getChannelId())
+                .append(" groupLen=").append(length(sbn.getGroupKey()))
+                .append(" groupHash=").append(hash(sbn.getGroupKey()))
+                .append(" flags=0x").append(Integer.toHexString(notification.flags));
+
+        if (extras != null) {
+            line.append(" extras=").append(extras.size());
+            int count = 0;
+            for (String key : extras.keySet()) {
+                if (count++ >= 64) {
+                    line.append(" [truncated]");
+                    break;
+                }
+                Object value = extras.get(key);
+                line.append(" [").append(sanitize(key, 128)).append("]")
+                        .append(typeOf(value))
+                        .append(":len=").append(lengthOf(value));
+            }
+            CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
+            CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
+            line.append(" titleLen=").append(length(title))
+                    .append(" textLen=").append(length(text));
+            appendMarker(line, text, getMarker());
+        } else {
+            line.append(" extras=null");
+        }
+        logStore.append(line.toString());
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
+        String pkg = sbn.getPackageName();
+        if (!VK.equals(pkg) && !MAX.equals(pkg)) {
+            return;
+        }
+        logStore.append("removed pkg=" + pkg
+                + " keyHash=" + hash(sbn.getKey())
+                + " postTime=" + sbn.getPostTime());
+    }
+
+    private static void appendMarker(StringBuilder line, CharSequence text, String marker) {
+        if (!marker.isEmpty() && text != null && marker.equals(text.toString())) {
+            line.append(" MARKER_TEXT=").append(sanitize(text.toString(), 512));
+        }
+    }
+
+    /** Убирает переводы строк и ограничивает длину, чтобы нельзя было подделать строку лога. */
+    private static String sanitize(String value, int maxLength) {
+        if (value == null) {
+            return "";
+        }
+        String cleaned = value.replace('\r', ' ').replace('\n', ' ');
+        return cleaned.length() > maxLength ? cleaned.substring(0, maxLength) : cleaned;
+    }
+
+    private String getMarker() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_MARKER, "");
+    }
+
+    private static String typeOf(Object value) {
+        if (value == null) {
+            return "null";
+        }
+        return value.getClass().getSimpleName();
+    }
+
+    private static int lengthOf(Object value) {
+        if (value instanceof CharSequence) {
+            return ((CharSequence) value).length();
+        }
+        if (value instanceof byte[]) {
+            return ((byte[]) value).length;
+        }
+        if (value instanceof Number) {
+            return String.valueOf(value).length();
+        }
+        return 0;
+    }
+
+    private static int length(CharSequence value) {
+        return value == null ? 0 : value.length();
+    }
+
+    private static String hash(String value) {
+        return value == null ? "null" : Integer.toHexString(value.hashCode());
+    }
+}

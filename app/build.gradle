@@ -25,4 +25,10 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
+
+    lint {
+        // Приложение распространяется вне Google Play; targetSdk 28 выбран осознанно
+        // под Android 9 и требования VK/MAX, без новых runtime-разрешений.
+        disable 'ExpiredTargetSdkVersion'
+    }
 }

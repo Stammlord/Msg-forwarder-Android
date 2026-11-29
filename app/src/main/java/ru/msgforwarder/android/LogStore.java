@@ -1,0 +1,81 @@
+package ru.msgforwarder.android;
+
+import android.content.Context;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+/** Приватный лог диагностики: ротация 1 МБ + один бэкап. */
+final class LogStore {
+    private static final String CURRENT = "diagnostic.log";
+    private static final String BACKUP = "diagnostic.log.1";
+    private static final long MAX_BYTES = 1024L * 1024L;
+
+    private final Context context;
+    private final Object lock = new Object();
+
+    LogStore(Context context) {
+        this.context = context.getApplicationContext();
+    }
+
+    File currentFile() {
+        return new File(context.getFilesDir(), CURRENT);
+    }
+
+    void append(String line) {
+        synchronized (lock) {
+            File file = currentFile();
+            if (file.exists() && file.length() >= MAX_BYTES) {
+                File backup = new File(context.getFilesDir(), BACKUP);
+                backup.delete();
+                file.renameTo(backup);
+            }
+            try (FileOutputStream out = new FileOutputStream(file, true)) {
+                out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+            } catch (IOException ignored) {
+                // Диагностический лог не должен ронять приложение.
+            }
+        }
+    }
+
+    void clear() {
+        synchronized (lock) {
+            currentFile().delete();
+            new File(context.getFilesDir(), BACKUP).delete();
+        }
+    }
+
+    String tail(int maxLines) {
+        synchronized (lock) {
+            File file = currentFile();
+            if (!file.exists()) {
+                return "";
+            }
+            Deque<String> lines = new ArrayDeque<>();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    lines.addLast(line);
+                    while (lines.size() > maxLines) {
+                        lines.removeFirst();
+                    }
+                }
+            } catch (IOException ignored) {
+                return "";
+            }
+            StringBuilder out = new StringBuilder();
+            for (String line : lines) {
+                out.append(line).append('\n');
+            }
+            return out.toString();
+        }
+    }
+}

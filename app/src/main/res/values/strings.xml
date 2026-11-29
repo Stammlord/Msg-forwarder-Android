@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Пересылка сообщений</string>
-    <string name="main_title">Мост уведомлений VK и MAX</string>
-    <string name="main_placeholder">Каркас приложения. Сервис пересылки сообщений будет добавлен следующим этапом.</string>
+    <string name="app_name">Диагностика уведомлений</string>
+    <string name="listener_label">Диагностика VK/MAX</string>
+    <string name="status_enabled">Доступ к уведомлениям: включён</string>
+    <string name="status_disabled">Доступ к уведомлениям: выключен — нажмите «Открыть доступ»</string>
+    <string name="access">Открыть доступ к уведомлениям</string>
+    <string name="refresh">Обновить статус</string>
+    <string name="marker_label">Контрольное сообщение ( логируется целиком ):</string>
+    <string name="show">Показать лог</string>
+    <string name="share">Отправить лог</string>
+    <string name="clear">Очистить лог</string>
+    <string name="log_subject">Диагностический лог VK/MAX</string>
+    <string name="log_body">Обезличенный лог метаданных уведомлений. Текст сообщений не содержится, кроме контрольного сообщения, заданного в приложении.</string>
+    <string name="share_title">Отправить лог через</string>
+    <string name="hint">Включите уведомления VK и MAX и их каналы сообщений. Лог содержит только метаданные: package, канал, group key, длины extras.</string>
 </resources>
