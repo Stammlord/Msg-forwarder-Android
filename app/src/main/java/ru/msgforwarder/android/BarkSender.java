@@ -45,8 +45,13 @@ final class BarkSender {
             throw new IllegalStateException("Не задан device key Bark");
         }
 
-        String title = store.get(KEY_TITLE, "VK Messenger");
-        String subtitle = event.chat + (event.sender.isEmpty() ? "" : " · " + event.sender);
+        String sender = event.sender.isEmpty() ? event.chat : event.sender;
+        String baseTitle = store.get(KEY_TITLE, "VK");
+        if (baseTitle.isEmpty()) {
+            baseTitle = "VK";
+        }
+        String title = sender.isEmpty() ? baseTitle : baseTitle + " · " + sender;
+        String subtitle = event.chat.isEmpty() || event.chat.equals(sender) ? "" : event.chat;
         String body = event.text;
 
         StringBuilder json = new StringBuilder("{");

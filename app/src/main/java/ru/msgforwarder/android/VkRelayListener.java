@@ -1,6 +1,7 @@
 package ru.msgforwarder.android;
 
 import android.app.Notification;
+import android.app.Person;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
@@ -76,11 +77,23 @@ public final class VkRelayListener extends NotificationListenerService {
                 Bundle message = (Bundle) item;
                 CharSequence text = message.getCharSequence("text");
                 CharSequence sender = message.getCharSequence("sender");
+                if (sender == null || sender.length() == 0) {
+                    Parcelable person = message.getParcelable("sender_person");
+                    if (person instanceof Person && ((Person) person).getName() != null) {
+                        sender = ((Person) person).getName();
+                    }
+                }
                 long ts = message.getLong("time", sbn.getPostTime());
                 if (text == null || text.length() == 0) {
                     continue;
                 }
-                String senderName = sender == null ? chat : clean(sender.toString());
+                String senderName = sender == null || sender.length() == 0 ? chat : clean(sender.toString());
+                if (senderName.isEmpty() && !chat.isEmpty()) {
+                    senderName = chat;
+                }
+                if (added == 0) {
+                    log.append("msgKeys=" + message.keySet());
+                }
                 if (enqueue(ts, chat, senderName, text.toString())) {
                     added++;
                 }
