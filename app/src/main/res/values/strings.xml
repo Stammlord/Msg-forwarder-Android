@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Пересылка сообщений</string>
+    <string name="main_title">Мост уведомлений VK и MAX</string>
+    <string name="main_placeholder">Каркас приложения. Сервис пересылки сообщений будет добавлен следующим этапом.</string>
+</resources>
