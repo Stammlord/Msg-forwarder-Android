@@ -6,8 +6,6 @@ import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
-import java.util.List;
-
 /** Слушает только VK/MAX и пишет обезличенные метаданные уведомлений. */
 public final class DiagnosticNotificationListener extends NotificationListenerService {
     private static final String VK = "com.vkontakte.android";
@@ -109,15 +107,23 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
             try {
                 Parcelable[] rawMessages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
                 if (rawMessages != null) {
-                    List<Notification.MessagingStyle.Message> messages =
-                            Notification.MessagingStyle.Message.getMessagesFromBundleArray(rawMessages);
-                    line.append(" messagingCount=").append(messages.size());
-                    for (Notification.MessagingStyle.Message message : messages) {
-                        line.append(" [msg]senderLen=").append(length(message.getSender()))
-                                .append(" textLen=").append(length(message.getText()))
-                                .append(" ts=").append(message.getTimestamp())
-                                .append(" hasData=").append(message.getDataUri() != null);
-                        appendMarker(line, message.getText(), getMarker());
+                    line.append(" messagingCount=").append(rawMessages.length);
+                    int msgIndex = 0;
+                    for (Parcelable item : rawMessages) {
+                        msgIndex++;
+                        if (item instanceof Bundle) {
+                            Bundle message = (Bundle) item;
+                            CharSequence messageText = message.getCharSequence("text");
+                            CharSequence sender = message.getCharSequence("sender");
+                            line.append(" [msg").append(msgIndex).append("]")
+                                    .append(" textLen=").append(length(messageText))
+                                    .append(" senderLen=").append(length(sender))
+                                    .append(" ts=").append(message.getLong("time", 0L))
+                                    .append(" keys=").append(message.keySet());
+                            appendMarker(line, messageText, getMarker());
+                        } else {
+                            line.append(" [msg").append(msgIndex).append("]type=").append(typeOf(item));
+                        }
                     }
                 }
             } catch (Throwable t) {

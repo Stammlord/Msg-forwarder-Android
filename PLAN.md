@@ -58,15 +58,16 @@ Android → HTTPS POST /ingest (токен + HMAC/mTLS) → Msg-forwarder-Go (и
 ### Факты по логу VK Messenger (T02, 2026-11-29)
 
 - Канал `private_messages_ver2` — сообщения; остальные каналы VK Messenger можно отсечь.
-- `StatusBarNotification.getKey()` и `id=1` постоянны: одно уведомление перепубликуется для каждого нового сообщения (`posted` → `removed`). Ключ дедупликации — `package | postTime | хэш текста`, **не** notification key.
-- Источники текста: `EXTRA_TEXT` (последнее сообщение/сводка) и `EXTRA_MESSAGES` — массив `Parcelable`, разбирается через `Notification.MessagingStyle.Message.getMessagesFromBundleArray()`; каждый элемент содержит `text`, `sender`, `timestamp`, `dataUri`. Это основной путь для разделения склеенных сообщений.
+- `StatusBarNotification.getKey()` и `id=1` в основном постоянны, но `keyHash` меняется при смене `title` (14 → 25). Notification key непригоден как ID события.
+- `android.messages` (`EXTRA_MESSAGES`) — массив `Bundle`, в котором каждое сообщение лежит как `text`/`sender`/`time`. При пяти входящих сообщениях размер массива растёт 1→2→3→4→5: каждое уведомление содержит всю историю беседы. Это основной источник: обрабатываем **все** элементы и дедуплицируем по ключу сообщения.
+- `Notification.MessagingStyle.Message.getMessagesFromBundleArray()` недоступен на Android 9 (`NoSuchMethodError`) — элементы читаются напрямую как `Bundle`. Резервный источник — `EXTRA_TEXT`, если массива нет.
 - Идентификаторы: `android.title` (отправитель), `android.selfDisplayName`, `group_id_extra_key` (чат/группа, может быть `null`), `android.isGroupConversation`, `android.subText` (признак сводки), `android.largeIcon` (аватар).
 - VK Messenger собирается с `androidx.core.app.extra.COMPAT_TEMPLATE` — это его внутренняя зависимость, наше приложение AndroidX не использует.
 
 ## Надёжность и дедупликация
 
 - Персистентная SQLite-очередь: `event_id`, `ts`, `source`, `chat`, `sender`, `text`, attachment (опционально), `status`, `attempts`, `last_error`. At-least-once, один in-flight на получателя для сохранения порядка, backoff, ограничение размера (5000 записей / 10 МБ, старые удаляются).
-- Ключ события: `device_id | package | postTime | хэш текста`. Notification key у VK Messenger постоянный (`id=1`), поэтому он в ключ не входит. Повтор с тем же ключом игнорируется; при изменённом тексте в v1 игнорируем (уведомление часто перепубликуется при прочтении), в v2 — помечаем как редактирование.
+- Ключ события: `device_id | package | timestamp | sender | хэш текста` — по **каждому сообщению** внутри `android.messages`. Notification key у VK Messenger нестабилен (`id=1`, `keyHash` меняется при смене заголовка), а `postTime` относится к перепубликации всего уведомления: одно и то же сообщение приходит повторно в следующих уведомлениях с растущим массивом. Повтор с тем же ключом игнорируется; при изменённом тексте в v1 игнорируем, в v2 — помечаем как редактирование.
 - На приёмнике B — кольцевой кэш последних N `event_id` (аналог `idCache` из `Msg-forwarder-Go/util.go`).
 - Heartbeat с версией, зарядом и счётчиками; тревога при «старом» heartbeat.
 
