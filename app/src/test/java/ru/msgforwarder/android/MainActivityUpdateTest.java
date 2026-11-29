@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
@@ -22,7 +23,7 @@ import org.robolectric.annotation.Config;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
-/** Проверка подключения кнопки обновления и запуска системного установщика без сети. */
+/** Проверка подключения кнопки обновления без обращения к сети. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
 public final class MainActivityUpdateTest {
@@ -63,19 +64,17 @@ public final class MainActivityUpdateTest {
     }
 
     @Test
-    public void installOpensViewerWithApkProviderUri() throws Exception {
-        Method install = MainActivity.class.getDeclaredMethod("installApk");
-        install.setAccessible(true);
-        install.invoke(activity);
+    public void openReleasePageStartsBrowserIntent() throws Exception {
+        Method open = MainActivity.class.getDeclaredMethod("openReleasePage", String.class);
+        open.setAccessible(true);
+        String url = "https://github.com/Stammlord/Msg-forwarder-Android/releases/tag/3";
+        open.invoke(activity, url);
 
         Intent started = shadowOf(activity).getNextStartedActivity();
         assertNotNull(started);
         assertEquals(Intent.ACTION_VIEW, started.getAction());
-        assertEquals(ApkProvider.URI, started.getData());
-        assertEquals("application/vnd.android.package-archive", started.getType());
-        assertTrue((started.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
-        assertEquals(activity.getString(R.string.update_installing),
-                ((TextView) activity.findViewById(R.id.update_status)).getText().toString());
+        assertEquals(Uri.parse(url), started.getData());
+        assertTrue((started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
     }
 
     @Test

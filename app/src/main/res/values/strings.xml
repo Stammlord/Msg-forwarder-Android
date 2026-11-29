@@ -32,10 +32,7 @@
     <string name="update_unknown_version">Версия: неизвестна</string>
     <string name="update_checking">Проверка релиза на GitHub…</string>
     <string name="update_none">Обновлений нет (последний релиз: %1$s)</string>
-    <string name="update_need_permission">Разрешите установку APK из неизвестных источников</string>
-    <string name="update_ready">Скачано, запуск установщика (версия %1$s)</string>
-    <string name="update_installing">Открыт системный установщик</string>
-    <string name="update_no_settings">Не удалось открыть настройки установки APK</string>
+    <string name="update_ready">Доступна версия %1$s — откройте страницу релиза и установите APK</string>
     <string name="update_error">Ошибка обновления: %1$s</string>
     <string name="hint">Работает только VK Messenger (com.vk.im). Уведомления VK и MAX должны быть включены в системных настройках. Сводки «N сообщений» пересылаются как есть.</string>
     <string name="log_subject">Лог моста VK → Bark</string>

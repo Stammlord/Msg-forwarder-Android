@@ -281,7 +281,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Проверка релиза на GitHub, скачивание APK и запуск системного установщика. */
+    /** Проверка релиза на GitHub; APK скачивает и устанавливает пользователь через браузер. */
     private void startUpdate() {
         if (updating) {
             return;
@@ -294,8 +294,7 @@ public final class MainActivity extends Activity {
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             String message;
-            boolean openSettings = false;
-            boolean downloadReady = false;
+            String pageUrl = null;
             try {
                 AppUpdater.Release release = AppUpdater.check();
                 int current = AppUpdater.currentVersion(app);
@@ -303,53 +302,36 @@ public final class MainActivity extends Activity {
                     message = getString(R.string.update_none, release.tag);
                     log.append("updateCheck none remote=" + release.versionCode
                             + " current=" + current);
-                } else if (!getPackageManager().canRequestPackageInstalls()) {
-                    message = getString(R.string.update_need_permission);
-                    openSettings = true;
-                    log.append("updateCheck needInstallPermission");
                 } else {
-                    AppUpdater.download(app, release);
                     message = getString(R.string.update_ready, release.tag);
-                    downloadReady = true;
-                    log.append("updateDownloaded version=" + release.versionCode
-                            + " size=" + AppUpdater.apkFile(app).length());
+                    pageUrl = release.pageUrl;
+                    log.append("updateAvailable version=" + release.versionCode);
                 }
             } catch (Exception e) {
                 message = getString(R.string.update_error, LogStore.describe(e));
                 log.append("updateError " + LogStore.describe(e));
             }
             final String result = message;
-            final boolean settings = openSettings;
-            final boolean ready = downloadReady;
+            final String url = pageUrl;
             mainHandler.post(() -> {
                 updating = false;
                 button.setEnabled(true);
                 updateStatus.setText(result);
-                if (settings) {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:" + getPackageName())));
-                    } catch (Exception e) {
-                        updateStatus.setText(R.string.update_no_settings);
-                        log.append("updateSettingsError " + LogStore.describe(e));
-                    }
-                } else if (ready) {
-                    installApk();
+                if (url != null) {
+                    openReleasePage(url);
                 }
             });
         }, "app-updater").start();
     }
 
-    private void installApk() {
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(ApkProvider.URI, "application/vnd.android.package-archive");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+    private void openReleasePage(String url) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(intent);
-            updateStatus.setText(R.string.update_installing);
         } catch (Exception e) {
             updateStatus.setText(getString(R.string.update_error, LogStore.describe(e)));
-            log.append("updateInstallError " + LogStore.describe(e));
+            log.append("updatePageError " + LogStore.describe(e));
         }
     }
 

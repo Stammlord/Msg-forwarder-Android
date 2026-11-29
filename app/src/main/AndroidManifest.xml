@@ -6,8 +6,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Требуется для установки APK, скачанного из релиза GitHub. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -52,12 +50,6 @@
         <provider
             android:name=".LogProvider"
             android:authorities="ru.msgforwarder.android.logprovider"
-            android:exported="false"
-            android:grantUriPermissions="true" />
-
-        <provider
-            android:name=".ApkProvider"
-            android:authorities="ru.msgforwarder.android.apkprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
 
