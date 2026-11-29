@@ -60,6 +60,12 @@
             android:inputType="textPassword" />
 
         <TextView
+            android:id="@+id/device_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" />
+
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -115,6 +121,19 @@
             android:layout_height="wrap_content"
             android:inputType="textPassword"
             android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/key_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" />
+
+        <CheckBox
+            android:id="@+id/show_secrets"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/show_secrets" />
 
         <LinearLayout
             android:layout_width="match_parent"

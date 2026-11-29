@@ -10,8 +10,11 @@
     <string name="bark_server">Адрес Bark-сервера</string>
     <string name="bark_device">Device key Bark</string>
     <string name="bark_title">Заголовок</string>
-    <string name="bark_group">Группа</string>
-    <string name="bark_sound">Звук</string>
+    <string name="bark_group">Группа уведомлений в Bark (не чат VK)</string>
+    <string name="bark_sound">Звук Bark (необязательно)</string>
+    <string name="installed">Установлено</string>
+    <string name="not_installed">Не установлено</string>
+    <string name="show_secrets">Показать скрытые символы</string>
     <string name="encrypt">Шифровать сообщение (AES-128-CBC)</string>
     <string name="encrypt_key">Ключ шифрования (ровно 16 символов)</string>
     <string name="save">Сохранить</string>

@@ -48,7 +48,7 @@ final class SecretStore {
         }
     }
 
-    void putSecret(String key, String value) {
+    boolean putSecret(String key, String value) {
         if (value == null) {
             value = "";
         }
@@ -61,10 +61,17 @@ final class SecretStore {
             byte[] packed = new byte[iv.length + encrypted.length];
             System.arraycopy(iv, 0, packed, 0, iv.length);
             System.arraycopy(encrypted, 0, packed, iv.length, encrypted.length);
-            prefs.edit().putString("enc_" + key, Base64.encodeToString(packed, Base64.DEFAULT)).apply();
+            // commit() — чтобы результат можно было проверить сразу после нажатия «Сохранить».
+            return prefs.edit().putString("enc_" + key, Base64.encodeToString(packed, Base64.DEFAULT)).commit();
         } catch (Exception ignored) {
             // Секрет останется незаписанным — лучше так, чем в открытом виде.
+            return false;
         }
+    }
+
+    boolean hasSecret(String key) {
+        String encoded = prefs.getString("enc_" + key, null);
+        return encoded != null && !encoded.isEmpty();
     }
 
     String get(String key, String fallback) {
