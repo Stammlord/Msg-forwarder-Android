@@ -34,11 +34,15 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
     public void onListenerConnected() {
         super.onListenerConnected();
         logStore.append("event=connected");
-        StatusBarNotification[] active = getActiveNotifications();
-        if (active != null) {
-            for (StatusBarNotification sbn : active) {
-                logNotification(sbn, "active");
+        try {
+            StatusBarNotification[] active = getActiveNotifications();
+            if (active != null) {
+                for (StatusBarNotification sbn : active) {
+                    logNotification(sbn, "active");
+                }
             }
+        } catch (Throwable t) {
+            logStore.append("activeError type=" + t.getClass().getSimpleName());
         }
     }
 
@@ -50,7 +54,13 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        logNotification(sbn, "posted");
+        try {
+            logNotification(sbn, "posted");
+        } catch (Throwable t) {
+            // Разбор чужих extras не должен ронять запись лога.
+            logStore.append("postedError type=" + t.getClass().getSimpleName()
+                    + " pkg=" + (sbn == null ? "null" : sbn.getPackageName()));
+        }
     }
 
     private void logNotification(StatusBarNotification sbn, String event) {
@@ -96,18 +106,22 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
             line.append(" groupIdLen=").append(length(groupId))
                     .append(" groupIdHash=").append(hash(groupId == null ? null : groupId.toString()));
 
-            Parcelable[] rawMessages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
-            if (rawMessages != null) {
-                List<Notification.MessagingStyle.Message> messages =
-                        Notification.MessagingStyle.Message.getMessagesFromBundleArray(rawMessages);
-                line.append(" messagingCount=").append(messages.size());
-                for (Notification.MessagingStyle.Message message : messages) {
-                    line.append(" [msg]senderLen=").append(length(message.getSender()))
-                            .append(" textLen=").append(length(message.getText()))
-                            .append(" ts=").append(message.getTimestamp())
-                            .append(" hasData=").append(message.getDataUri() != null);
-                    appendMarker(line, message.getText(), getMarker());
+            try {
+                Parcelable[] rawMessages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+                if (rawMessages != null) {
+                    List<Notification.MessagingStyle.Message> messages =
+                            Notification.MessagingStyle.Message.getMessagesFromBundleArray(rawMessages);
+                    line.append(" messagingCount=").append(messages.size());
+                    for (Notification.MessagingStyle.Message message : messages) {
+                        line.append(" [msg]senderLen=").append(length(message.getSender()))
+                                .append(" textLen=").append(length(message.getText()))
+                                .append(" ts=").append(message.getTimestamp())
+                                .append(" hasData=").append(message.getDataUri() != null);
+                        appendMarker(line, message.getText(), getMarker());
+                    }
                 }
+            } catch (Throwable t) {
+                line.append(" messagingError=").append(t.getClass().getSimpleName());
             }
             appendMarker(line, text, getMarker());
         } else {

@@ -13,7 +13,7 @@
 | Зависимости | нет (только платформенные API) |
 | Debug APK | 28 372 байт |
 | Release APK (unsigned) | 16 560 байт, R8 включён |
-| SHA-256 release | `A0387841781D2B81F7971942CCD6214919E0A21060F21C7C8FFDCFD76E9790B3` |
+| SHA-256 release | `85E4EA8BAF290BCD6D0FBBEA5187F7D54DF327E183549B095C102473033F12C4` |
 
 `assembleDebug` и `assembleRelease` — BUILD SUCCESSFUL. `aapt dump badging` подтверждает `sdkVersion:28`, `targetSdkVersion:28` и единственное разрешение.
 
