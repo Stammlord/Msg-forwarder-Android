@@ -202,6 +202,7 @@ public final class MainActivity extends Activity {
         findViewById(R.id.refresh).setOnClickListener(v -> {
             VkRelayListener.reconnect(this);
             refresh();
+            mainHandler.postDelayed(this::checkListenerRecovery, 2000L);
         });
         findViewById(R.id.share).setOnClickListener(v -> shareLog());
         findViewById(R.id.update_app).setOnClickListener(v -> startUpdate());
@@ -281,6 +282,21 @@ public final class MainActivity extends Activity {
         }
         ComponentName component = new ComponentName(this, VkRelayListener.class);
         return flat.contains(component.getClassName());
+    }
+
+    /** Если автоматическая перепривязка не помогла — ведём пользователя к ручному переключателю. */
+    private void checkListenerRecovery() {
+        if (!listenerEnabled() || VkRelayListener.isConnected()) {
+            return;
+        }
+        updateStatus.setText(R.string.status_toggle_hint);
+        log.append("listener=openSettings");
+        try {
+            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        } catch (Exception e) {
+            updateStatus.setText(getString(R.string.update_error, LogStore.describe(e)));
+            log.append("listener=settingsError " + LogStore.describe(e));
+        }
     }
 
     private void showCurrentVersion() {

@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.Person;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.provider.Settings;
@@ -20,17 +21,41 @@ public final class VkRelayListener extends NotificationListenerService {
     private static final int MAX_MESSAGES = 20;
 
     private static volatile boolean connected;
+    private static volatile long lastReconnect;
 
-    /** Привязка к системе иногда не восстанавливается после обновления APK. */
+    /**
+     * Привязка к системе иногда не восстанавливается после обновления APK.
+     * requestRebind есть не всегда достаточно (OEM-прошивки), поэтому дополнительно
+     * переключаем состояние компонента — это заставляет систему заново привязать слушатель.
+     */
     static void reconnect(Context context) {
-        if (!listenerEnabled(context)) {
+        if (!listenerEnabled(context) || connected) {
             return;
         }
+        long now = System.currentTimeMillis();
+        if (now - lastReconnect < 5000L) {
+            return;
+        }
+        lastReconnect = now;
+        LogStore log = new LogStore(context);
+        ComponentName component = new ComponentName(context, VkRelayListener.class);
         try {
-            requestRebind(new ComponentName(context, VkRelayListener.class));
-            new LogStore(context).append("listener=rebindRequested");
+            requestRebind(component);
+            log.append("listener=rebindRequested");
         } catch (Throwable t) {
-            new LogStore(context).append("listener=rebindError " + LogStore.describe(t));
+            log.append("listener=rebindError " + LogStore.describe(t));
+        }
+        try {
+            PackageManager pm = context.getPackageManager();
+            pm.setComponentEnabledSetting(component,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP);
+            pm.setComponentEnabledSetting(component,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP);
+            log.append("listener=componentToggled");
+        } catch (Throwable t) {
+            log.append("listener=toggleError " + LogStore.describe(t));
         }
     }
 

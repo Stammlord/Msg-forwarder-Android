@@ -6,10 +6,12 @@ import static org.junit.Assert.assertTrue;
 import android.app.Application;
 import android.app.Notification;
 import android.app.Person;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.os.Process;
+import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 
 import org.junit.After;
@@ -42,6 +44,13 @@ public final class VkRelayListenerTest {
         context = RuntimeEnvironment.getApplication();
         context.deleteDatabase(DB);
         new LogStore(context).clear();
+        try {
+            java.lang.reflect.Field field = VkRelayListener.class.getDeclaredField("lastReconnect");
+            field.setAccessible(true);
+            field.set(null, 0L);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
         listener = Robolectric.buildService(VkRelayListener.class).create().get();
         events = new EventStore(context);
     }
@@ -289,6 +298,17 @@ public final class VkRelayListenerTest {
         VkRelayListener.reconnect(context);
 
         assertEquals("", new LogStore(context).tail(5));
+    }
+
+    @Test
+    public void reconnectTogglesComponentWhenPermissionGranted() {
+        Settings.Secure.putString(context.getContentResolver(), "enabled_notification_listeners",
+                new ComponentName(context, VkRelayListener.class).flattenToString());
+        new LogStore(context).clear();
+
+        VkRelayListener.reconnect(context);
+
+        assertTrue(new LogStore(context).tail(10).contains("listener=componentToggled"));
     }
 
     private List<EventStore.Event> drain() {

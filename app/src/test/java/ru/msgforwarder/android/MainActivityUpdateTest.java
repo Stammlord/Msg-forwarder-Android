@@ -5,8 +5,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
@@ -75,6 +78,19 @@ public final class MainActivityUpdateTest {
         assertEquals(Intent.ACTION_VIEW, started.getAction());
         assertEquals(Uri.parse(url), started.getData());
         assertTrue((started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
+    }
+
+    @Test
+    public void statusOpensAccessSettingsWhenListenerIsDown() {
+        Settings.Secure.putString(activity.getContentResolver(), "enabled_notification_listeners",
+                new ComponentName(activity, VkRelayListener.class).flattenToString());
+
+        activity.findViewById(R.id.refresh).performClick();
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
+
+        Intent started = shadowOf(activity).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, started.getAction());
     }
 
     @Test
