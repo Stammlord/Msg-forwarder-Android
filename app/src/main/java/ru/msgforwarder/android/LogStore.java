@@ -29,6 +29,22 @@ final class LogStore {
         return new File(context.getFilesDir(), CURRENT);
     }
 
+    /** Класс и сообщение исключения одной строкой, без переводов строк. */
+    static String describe(Throwable t) {
+        if (t == null) {
+            return "null";
+        }
+        String message = t.getMessage();
+        if (message == null) {
+            message = "";
+        }
+        message = message.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ');
+        if (message.length() > 300) {
+            message = message.substring(0, 300);
+        }
+        return t.getClass().getSimpleName() + ": " + message;
+    }
+
     void append(String line) {
         synchronized (lock) {
             File file = currentFile();

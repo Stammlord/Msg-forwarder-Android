@@ -23,11 +23,18 @@ final class SecretStore {
 
     private final SharedPreferences prefs;
     private final Context context;
+    private final LogStore log;
     private String lastError = "";
 
     SecretStore(Context context) {
         this.context = context.getApplicationContext();
         this.prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        this.log = new LogStore(this.context);
+    }
+
+    private void logError(String operation) {
+        lastError = operation + ": " + lastError;
+        log.append("secretError " + lastError);
     }
 
     String getSecret(String key, String fallback) {
@@ -39,7 +46,8 @@ final class SecretStore {
         try {
             byte[] packed = Base64.decode(encoded, Base64.DEFAULT);
             if (packed.length < 12) {
-                lastError = " поврежденная зашифрованная запись";
+                lastError = "поврежденная зашифрованная запись";
+                logError("read " + key);
                 return fallback;
             }
             byte[] iv = new byte[12];
@@ -50,7 +58,8 @@ final class SecretStore {
             cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, iv));
             return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
         } catch (Exception e) {
-            lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            lastError = LogStore.describe(e);
+            logError("read " + key);
             return fallback;
         }
     }
@@ -66,6 +75,7 @@ final class SecretStore {
         } else {
             lastError = "значение не совпало";
         }
+        logError("verify " + key);
         return false;
     }
 
@@ -87,11 +97,13 @@ final class SecretStore {
             boolean ok = prefs.edit().putString("enc_" + key, Base64.encodeToString(packed, Base64.DEFAULT)).commit();
             if (!ok) {
                 lastError = "commit failed";
+                logError("write " + key);
             }
             return ok;
         } catch (Exception e) {
             // Секрет останется незаписанным — лучше так, чем в открытом виде.
-            lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            lastError = LogStore.describe(e);
+            logError("write " + key);
             return false;
         }
     }

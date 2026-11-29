@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 public final class MainActivity extends Activity {
     private SecretStore store;
     private EventStore events;
+    private LogStore log;
     private TextView statusView;
     private TextView queueView;
     private TextView deviceStatus;
@@ -36,6 +37,7 @@ public final class MainActivity extends Activity {
 
         store = new SecretStore(this);
         events = new EventStore(this);
+        log = new LogStore(this);
         statusView = findViewById(R.id.status);
         queueView = findViewById(R.id.queue);
         deviceStatus = findViewById(R.id.device_status);
@@ -87,38 +89,46 @@ public final class MainActivity extends Activity {
             Uri serverUri = Uri.parse(serverValue);
             if (!"https".equalsIgnoreCase(serverUri.getScheme()) || serverUri.getHost() == null
                     || serverUri.getUserInfo() != null || serverUri.getPort() != -1) {
+                logSaveError("server", "нужен https без порта и логина");
                 Toast.makeText(this, "Адрес Bark: только https, без порта и логина", Toast.LENGTH_LONG).show();
                 return;
             }
             if (!noHiddenWhitespace(serverValue) || !noHiddenWhitespace(deviceValue)
                     || !noHiddenWhitespace(keyValue)) {
+                logSaveError("whitespace", "пробелы или невидимые символы в полях");
                 Toast.makeText(this, "В полях есть пробелы или невидимые символы", Toast.LENGTH_LONG).show();
                 return;
             }
             if (deviceValue.isEmpty()) {
+                logSaveError("device", "пустой device key");
                 Toast.makeText(this, "Введите device key Bark", Toast.LENGTH_LONG).show();
                 return;
             }
             if (encryptBox.isChecked() && keyValue.getBytes(StandardCharsets.UTF_8).length != 16) {
+                logSaveError("key_length", "ключ шифрования не 16 байт UTF-8");
                 Toast.makeText(this, "Ключ шифрования: ровно 16 байт UTF-8 (ASCII)", Toast.LENGTH_LONG).show();
                 return;
             }
 
             if (!store.putSecret("bark_device_key", deviceValue)) {
+                logSaveError("device_write", store.getLastError());
                 Toast.makeText(this, "Запись device key: " + store.getLastError(), Toast.LENGTH_LONG).show();
                 return;
             }
             if (!store.verifySecret("bark_device_key", deviceValue)) {
+                logSaveError("device_verify", store.getLastError());
                 Toast.makeText(this, "Проверка device key: " + store.getLastError(), Toast.LENGTH_LONG).show();
                 return;
             }
 
             if (encryptBox.isChecked()) {
                 if (!store.putSecret("bark_key", keyValue)) {
+                    logSaveError("key_write", store.getLastError());
                     Toast.makeText(this, "Запись ключа шифрования: " + store.getLastError(), Toast.LENGTH_LONG).show();
                     return;
                 }
                 if (!store.verifySecret("bark_key", keyValue)) {
+                    logSaveError("key_verify", store.getLastError());
                     Toast.makeText(this, "Проверка ключа шифрования: " + store.getLastError(), Toast.LENGTH_LONG).show();
                     return;
                 }
@@ -144,6 +154,7 @@ public final class MainActivity extends Activity {
             if (settingsOk) {
                 Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show();
             } else {
+                logSaveError("settings", "значения не совпали после сохранения");
                 Toast.makeText(this, "Ошибка сохранения настроек", Toast.LENGTH_LONG).show();
             }
         });
@@ -165,6 +176,10 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+    }
+
+    private void logSaveError(String stage, String detail) {
+        log.append("saveError stage=" + stage + " detail=" + detail);
     }
 
     private static boolean noHiddenWhitespace(String value) {

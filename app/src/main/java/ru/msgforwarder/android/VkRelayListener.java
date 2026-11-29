@@ -46,7 +46,7 @@ public final class VkRelayListener extends NotificationListenerService {
         try {
             handle(sbn);
         } catch (Throwable t) {
-            log.append("postError type=" + t.getClass().getSimpleName());
+            log.append("postError " + LogStore.describe(t));
         }
     }
 

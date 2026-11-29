@@ -85,7 +85,7 @@ public final class RelayService extends Service {
                     log.append("sent key=" + shortKey(event.key));
                 } catch (Throwable t) {
                     store.markFailed(event.key);
-                    log.append("sendError type=" + t.getClass().getSimpleName());
+                    log.append("sendError " + LogStore.describe(t));
                 } finally {
                     if (wakeLock.isHeld()) {
                         wakeLock.release();
@@ -94,7 +94,7 @@ public final class RelayService extends Service {
                 sleep(150);
             } catch (Throwable t) {
                 // Ошибка БД или цикла не должна убивать рабочий поток.
-                log.append("loopError type=" + t.getClass().getSimpleName());
+                log.append("loopError " + LogStore.describe(t));
                 sleep(1000);
             }
         }
