@@ -33,6 +33,12 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
     public void onListenerConnected() {
         super.onListenerConnected();
         logStore.append("event=connected");
+        StatusBarNotification[] active = getActiveNotifications();
+        if (active != null) {
+            for (StatusBarNotification sbn : active) {
+                logNotification(sbn, "active");
+            }
+        }
     }
 
     @Override
@@ -43,6 +49,10 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
+        logNotification(sbn, "posted");
+    }
+
+    private void logNotification(StatusBarNotification sbn, String event) {
         String pkg = sbn.getPackageName();
         if (!VK.equals(pkg) && !VK_MESSENGER.equals(pkg) && !MAX.equals(pkg)) {
             return;
@@ -51,7 +61,7 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
         Bundle extras = notification.extras;
 
         StringBuilder line = new StringBuilder();
-        line.append("posted pkg=").append(pkg)
+        line.append(event).append(" pkg=").append(pkg)
                 .append(" id=").append(sbn.getId())
                 .append(" keyHash=").append(hash(sbn.getKey()))
                 .append(" postTime=").append(sbn.getPostTime())
