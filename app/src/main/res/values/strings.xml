@@ -6,6 +6,9 @@
     <string name="status_enabled">Доступ к уведомлениям: включён</string>
     <string name="status_disabled">Доступ к уведомлениям: выключен</string>
     <string name="queue">В очереди: %1$d</string>
+    <string name="sent">Отправлено: %1$d</string>
+    <string name="failed">Ошибок: %1$d</string>
+    <string name="log_tail_title">Последние записи лога:</string>
     <string name="access">Открыть доступ к уведомлениям</string>
     <string name="bark_server">Адрес Bark-сервера</string>
     <string name="bark_device">Device key Bark</string>

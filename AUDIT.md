@@ -119,7 +119,7 @@
 |---|---|---|
 | Сборка | `.\gradlew.bat --offline assembleDebug assembleRelease lintVitalRelease` | `BUILD SUCCESSFUL`, 71 задача, lint-vital пройден |
 | Чистая пересборка | `.\gradlew.bat --offline clean assembleDebug assembleRelease` | `BUILD SUCCESSFUL`, 72 задачи; предупреждения только про deprecated API и SDK XML v4 |
-| Воспроизводимость release | SHA-256 до/после `clean` | до исправлений `925618E3C267E5A090946BE5AE12D5C16C53CA19E9DB065C903FF2F752866AC9`; после исправлений и адаптивной иконки `F68452D303013B8F551A7016D63364CC9A0E6C20313841B53752E669167002F5`; после добавления текста ошибок в лог `14796714E6E8BB6831FD39D1FDC71B7ACA589E88C313A27E14033DA64A086440`; после исправления IV Keystore `783DEDDBCA6B9997F6EB8F50E14A8C4498113A99EF29760ABECCF2AC300744C1` — перепроверить `clean` |
+| Воспроизводимость release | SHA-256 до/после `clean` | до исправлений `925618E3C267E5A090946BE5AE12D5C16C53CA19E9DB065C903FF2F752866AC9`; после исправлений и адаптивной иконки `F68452D303013B8F551A7016D63364CC9A0E6C20313841B53752E669167002F5`; после добавления текста ошибок в лог `14796714E6E8BB6831FD39D1FDC71B7ACA589E88C313A27E14033DA64A086440`; после исправления IV Keystore `783DEDDBCA6B9997F6EB8F50E14A8C4498113A99EF29760ABECCF2AC300744C1`; после добавления счётчиков и просмотра лога `189A48684F3F72268381699A93F829BAB52B02725C644CC6FDC37B1881CDA48E` — перепроверить `clean` |
 | Воспроизводимость debug | SHA-256 до/после `clean` | отличался: в debug-подпись/метаданные попадают нестабильные данные |
 | Манифест APK | `aapt dump badging app-release-unsigned.apk` | `sdkVersion:28`, `targetSdkVersion:28`, ровно 5 разрешений, launchable `MainActivity` |
 | Состав APK | `aapt list app-release-unsigned.apk` | `classes.dex`, `AndroidManifest.xml`, `resources.arsc`, `res/mipmap-*`, `res/xml/network_security_config.xml`; нет `lib/`, `assets/`, `res/raw` |
@@ -403,7 +403,7 @@
 | F-04 | Низкий | Bark AES-CBC без MAC | `Cipher.getInstance("AES/CBC/PKCS5Padding")` | Принятый риск (свойство протокола Bark) | Держать шифрование включённым; при требовании аутентичности — отдельный HMAC/свой протокол |
 | F-05 | Низкий | Текст сообщений хранится открыто в SQLite | `EventStore`, колонка `text`; файл в app-private | Принятый риск | Шифровать колонку или минимизировать срок хранения; не писать текст в лог |
 | F-06 | Низкий | Нет `NetworkSecurityConfig` | в `res/xml` файла нет; манифест не ссылается на конфиг | Закрыт | Добавить конфиг с `cleartextTrafficPermitted=false`, системными корнями и явными доменами |
-| F-07 | Информация | `LogStore.tail()` не используется | `LogStore.java`, метод `tail(int)` | Не реализовано (T19 частично) | Добавить экран «Последние 500 строк» или удалить мёртвый код |
+| F-07 | Информация | `LogStore.tail()` не использовался | `LogStore.java`, метод `tail(int)` | Закрыт | В UI добавлен блок «Последние записи лога» (3 строки), обновляется при `refresh()` |
 | F-08 | Информация | Нет PIN-защиты настроек | в проекте нет `KeyguardManager`/PIN | Не реализовано (T25, P3) | Реализовать платформенными средствами или снять с плана |
 | F-09 | Информация | Нет автоматических тестов | нет `app/src/test` и `app/src/androidTest`; T26/T27 | Не реализовано | JUnit-тесты `quote/clean/hash`, тест `EventStore` на in-memory БД, мок-эндпоинт Bark, AVD Android 9 |
 | F-10 | Информация | `lastError` не очищается при успехе | `SecretStore.getSecret/putSecret/verifySecret` | Закрыт | В начале каждой операции `lastError = ""` |
@@ -464,7 +464,7 @@
 | T16 долгий мониторинг | — | P3 |
 | T17 минимальные разрешения и allowlist | ⚠️ | Разрешения минимальны, `usesCleartextTraffic=false`, редиректы запрещены; allowlist хостов и NSC нет |
 | T18 русскоязычный UI | ✅ | Все строки русские, платформенные `View` |
-| T19 лог с ротацией и просмотром | ⚠️ | Ротация 1 МБ + бэкап, обезличивание по построению; просмотр 500 строк и verbose нет |
+| T19 лог с ротацией и просмотром | ⚠️ | Ротация 1 МБ + бэкап, обезличивание по построению; в UI показаны последние 3 строки, verbose-режима нет |
 | T20 отправка лога через share | ⚠️ | `ACTION_SEND` + собственный провайдер есть; явный отзыв гранта и debug-чат TG нет |
 | T21 жёсткий сетевой контур | ⚠️ | `allowBackup=false`, `exported`, cleartext — готово; NetworkSecurityConfig и проверка подписи VK нет |
 | T22 проверка подписи VK/MAX | ❌ | Не реализовано (см. F-02) |

@@ -23,6 +23,9 @@ public final class MainActivity extends Activity {
     private LogStore log;
     private TextView statusView;
     private TextView queueView;
+    private TextView sentView;
+    private TextView failedView;
+    private TextView logTailView;
     private TextView deviceStatus;
     private TextView keyStatus;
     private CheckBox encryptBox;
@@ -40,6 +43,9 @@ public final class MainActivity extends Activity {
         log = new LogStore(this);
         statusView = findViewById(R.id.status);
         queueView = findViewById(R.id.queue);
+        sentView = findViewById(R.id.sent);
+        failedView = findViewById(R.id.failed);
+        logTailView = findViewById(R.id.log_tail);
         deviceStatus = findViewById(R.id.device_status);
         keyStatus = findViewById(R.id.key_status);
 
@@ -206,6 +212,10 @@ public final class MainActivity extends Activity {
     private void refresh() {
         statusView.setText(listenerEnabled() ? R.string.status_enabled : R.string.status_disabled);
         queueView.setText(getString(R.string.queue, events.pendingCount()));
+        sentView.setText(getString(R.string.sent, events.sentCount()));
+        failedView.setText(getString(R.string.failed, events.failedCount()));
+        String tail = log.tail(3);
+        logTailView.setText(tail.isEmpty() ? "—" : tail);
     }
 
     private boolean listenerEnabled() {

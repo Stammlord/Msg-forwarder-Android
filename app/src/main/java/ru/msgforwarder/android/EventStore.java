@@ -81,14 +81,27 @@ final class EventStore extends SQLiteOpenHelper {
                 + "WHERE event_key=?", new Object[]{key});
     }
 
-    int pendingCount() {
+    int countByStatus(int status) {
         SQLiteDatabase db = getReadableDatabase();
-        Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + TABLE + " WHERE status=0", null);
+        Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + TABLE + " WHERE status=?",
+                new String[]{String.valueOf(status)});
         try {
             return cursor.moveToFirst() ? cursor.getInt(0) : 0;
         } finally {
             cursor.close();
         }
+    }
+
+    int pendingCount() {
+        return countByStatus(0);
+    }
+
+    int sentCount() {
+        return countByStatus(1);
+    }
+
+    int failedCount() {
+        return countByStatus(2);
     }
 
     List<String> recentKeys(int limit) {
