@@ -6,8 +6,11 @@ import android.content.ComponentName;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
@@ -30,10 +33,13 @@ public final class MainActivity extends Activity {
     private TextView logTailView;
     private TextView deviceStatus;
     private TextView keyStatus;
+    private TextView updateStatus;
     private CheckBox encryptBox;
     private View keyLabel;
     private EditText keyField;
     private EditText deviceField;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean updating;
     private boolean receiverRegistered;
     private final BroadcastReceiver resultReceiver = new BroadcastReceiver() {
         @Override
@@ -66,6 +72,8 @@ public final class MainActivity extends Activity {
         logTailView = findViewById(R.id.log_tail);
         deviceStatus = findViewById(R.id.device_status);
         keyStatus = findViewById(R.id.key_status);
+        updateStatus = findViewById(R.id.update_status);
+        showCurrentVersion();
 
         EditText server = findViewById(R.id.server);
         EditText device = findViewById(R.id.device);
@@ -193,6 +201,7 @@ public final class MainActivity extends Activity {
 
         findViewById(R.id.refresh).setOnClickListener(v -> refresh());
         findViewById(R.id.share).setOnClickListener(v -> shareLog());
+        findViewById(R.id.update_app).setOnClickListener(v -> startUpdate());
 
         RelayService.start(this);
         refresh();
@@ -261,6 +270,87 @@ public final class MainActivity extends Activity {
         }
         ComponentName component = new ComponentName(this, VkRelayListener.class);
         return flat.contains(component.getClassName());
+    }
+
+    private void showCurrentVersion() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            updateStatus.setText(getString(R.string.update_current, info.versionName, info.versionCode));
+        } catch (Exception e) {
+            updateStatus.setText(R.string.update_unknown_version);
+        }
+    }
+
+    /** Проверка релиза на GitHub, скачивание APK и запуск системного установщика. */
+    private void startUpdate() {
+        if (updating) {
+            return;
+        }
+        updating = true;
+        View button = findViewById(R.id.update_app);
+        button.setEnabled(false);
+        updateStatus.setText(R.string.update_checking);
+        log.append("updateCheck start");
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            String message;
+            boolean openSettings = false;
+            boolean downloadReady = false;
+            try {
+                AppUpdater.Release release = AppUpdater.check();
+                int current = AppUpdater.currentVersion(app);
+                if (release.versionCode <= current) {
+                    message = getString(R.string.update_none, release.tag);
+                    log.append("updateCheck none remote=" + release.versionCode
+                            + " current=" + current);
+                } else if (!getPackageManager().canRequestPackageInstalls()) {
+                    message = getString(R.string.update_need_permission);
+                    openSettings = true;
+                    log.append("updateCheck needInstallPermission");
+                } else {
+                    AppUpdater.download(app, release);
+                    message = getString(R.string.update_ready, release.tag);
+                    downloadReady = true;
+                    log.append("updateDownloaded version=" + release.versionCode
+                            + " size=" + AppUpdater.apkFile(app).length());
+                }
+            } catch (Exception e) {
+                message = getString(R.string.update_error, LogStore.describe(e));
+                log.append("updateError " + LogStore.describe(e));
+            }
+            final String result = message;
+            final boolean settings = openSettings;
+            final boolean ready = downloadReady;
+            mainHandler.post(() -> {
+                updating = false;
+                button.setEnabled(true);
+                updateStatus.setText(result);
+                if (settings) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) {
+                        updateStatus.setText(R.string.update_no_settings);
+                        log.append("updateSettingsError " + LogStore.describe(e));
+                    }
+                } else if (ready) {
+                    installApk();
+                }
+            });
+        }, "app-updater").start();
+    }
+
+    private void installApk() {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(ApkProvider.URI, "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+            updateStatus.setText(R.string.update_installing);
+        } catch (Exception e) {
+            updateStatus.setText(getString(R.string.update_error, LogStore.describe(e)));
+            log.append("updateInstallError " + LogStore.describe(e));
+        }
     }
 
     private void shareLog() {

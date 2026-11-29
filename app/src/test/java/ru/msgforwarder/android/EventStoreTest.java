@@ -1,0 +1,231 @@
+package ru.msgforwarder.android;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.app.Application;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import java.lang.reflect.Field;
+import java.util.List;
+
+/** Поведение персистентной очереди: дедупликация, статусы, повторы, лимит строк. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
+public final class EventStoreTest {
+    private static final String DB = "relay.db";
+
+    private Application context;
+    private EventStore store;
+
+    @Before
+    public void setUp() {
+        context = RuntimeEnvironment.getApplication();
+        context.deleteDatabase(DB);
+        store = new EventStore(context);
+    }
+
+    @After
+    public void tearDown() {
+        store.close();
+        context.deleteDatabase(DB);
+    }
+
+    @Test
+    public void emptyQueueReturnsNull() {
+        assertNull(store.nextPending());
+        assertEquals(0, store.pendingCount());
+        assertEquals(0, store.sentCount());
+        assertEquals(0, store.failedCount());
+        assertTrue(store.recentKeys(10).isEmpty());
+    }
+
+    @Test
+    public void enqueueStoresAllFields() {
+        assertTrue(store.enqueue("key-1", 1700000000000L, "VK", "Чат", "Иван", "Привет"));
+
+        EventStore.Event event = store.nextPending();
+        assertEquals("key-1", event.key);
+        assertEquals(1700000000000L, event.ts);
+        assertEquals("VK", event.source);
+        assertEquals("Чат", event.chat);
+        assertEquals("Иван", event.sender);
+        assertEquals("Привет", event.text);
+        assertEquals(0, event.attempts);
+        assertEquals(1, store.pendingCount());
+    }
+
+    @Test
+    public void duplicateKeyIsIgnored() {
+        assertTrue(store.enqueue("same", 1L, "VK", "Чат", "Иван", "первое"));
+        assertFalse(store.enqueue("same", 2L, "VK", "Чат", "Иван", "второе"));
+        assertEquals(1, store.pendingCount());
+
+        EventStore.Event event = store.nextPending();
+        assertEquals("первое", event.text);
+        assertEquals(1L, event.ts);
+    }
+
+    @Test
+    public void duplicateAfterSentIsNotResent() {
+        store.enqueue("same", 1L, "VK", "Чат", "Иван", "текст");
+        store.markSent("same");
+        assertFalse(store.enqueue("same", 2L, "VK", "Чат", "Иван", "текст"));
+        assertNull(store.nextPending());
+        assertEquals(1, store.sentCount());
+    }
+
+    @Test
+    public void nextPendingReturnsOldestEventFirst() {
+        store.enqueue("later", 300L, "VK", "Чат", "Иван", "3");
+        store.enqueue("earliest", 100L, "VK", "Чат", "Иван", "1");
+        store.enqueue("middle", 200L, "VK", "Чат", "Иван", "2");
+
+        assertEquals("earliest", store.nextPending().key);
+        store.markSent("earliest");
+        assertEquals("middle", store.nextPending().key);
+        store.markSent("middle");
+        assertEquals("later", store.nextPending().key);
+    }
+
+    @Test
+    public void markSentMovesEventOutOfQueue() {
+        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.markSent("key");
+
+        assertNull(store.nextPending());
+        assertEquals(0, store.pendingCount());
+        assertEquals(1, store.sentCount());
+        assertEquals(0, store.failedCount());
+    }
+
+    @Test
+    public void firstFailureKeepsEventPendingWithAttempts() {
+        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+
+        EventStore.Event event = store.nextPending();
+        assertEquals("key", event.key);
+        assertEquals(1, event.attempts);
+        assertEquals(1, store.pendingCount());
+        assertEquals(0, store.failedCount());
+    }
+
+    @Test
+    public void secondFailureKeepsEventPendingWithTwoAttempts() {
+        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+        store.markFailed("key");
+
+        // SQLite вычисляет CASE по старому значению attempts, поэтому после второй
+        // ошибки событие ещё в очереди (поведение зафиксировано в AUDIT.md).
+        EventStore.Event event = store.nextPending();
+        assertEquals("key", event.key);
+        assertEquals(2, event.attempts);
+        assertEquals(1, store.pendingCount());
+        assertEquals(0, store.failedCount());
+    }
+
+    @Test
+    public void thirdFailureMarksEventFailed() {
+        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+        store.markFailed("key");
+        store.markFailed("key");
+
+        assertNull(store.nextPending());
+        assertEquals(0, store.pendingCount());
+        assertEquals(1, store.failedCount());
+    }
+
+    @Test
+    public void repeatedFailureKeepsFailedStatus() {
+        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+        store.markFailed("key");
+        store.markFailed("key");
+        store.markFailed("key");
+
+        assertNull(store.nextPending());
+        assertEquals(1, store.failedCount());
+    }
+
+    @Test
+    public void failedEventIsNotRetried() {
+        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+        store.markFailed("key");
+        store.markFailed("key");
+        assertNull(store.nextPending());
+    }
+
+    @Test
+    public void recentKeysAreOrderedNewestFirstAndLimited() {
+        store.enqueue("old", 10L, "VK", "Чат", "Иван", "1");
+        store.enqueue("new", 30L, "VK", "Чат", "Иван", "3");
+        store.enqueue("mid", 20L, "VK", "Чат", "Иван", "2");
+
+        List<String> all = store.recentKeys(10);
+        assertEquals(3, all.size());
+        assertEquals("new", all.get(0));
+        assertEquals("mid", all.get(1));
+        assertEquals("old", all.get(2));
+
+        List<String> limited = store.recentKeys(2);
+        assertEquals(2, limited.size());
+        assertEquals("new", limited.get(0));
+        assertEquals("mid", limited.get(1));
+    }
+
+    @Test
+    public void nullFieldsAreStoredAsNull() {
+        assertTrue(store.enqueue("key", 1L, null, null, null, null));
+        EventStore.Event event = store.nextPending();
+        assertEquals("key", event.key);
+        assertNull(event.source);
+        assertNull(event.chat);
+        assertNull(event.sender);
+        assertNull(event.text);
+    }
+
+    @Test
+    public void longTextAndUnicodeRoundTrip() {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 5000; i++) {
+            text.append('ж');
+        }
+        String value = text + " 😀 \"кавычки\"\n";
+        store.enqueue("key", 1L, "VK", "Чат", "Иван", value);
+        assertEquals(value, store.nextPending().text);
+    }
+
+    @Test
+    public void queueIsTrimmedToMaxRows() throws Exception {
+        int maxRows = maxRows();
+        int extra = 5;
+        for (int i = 0; i < maxRows + extra; i++) {
+            store.enqueue("k" + i, i, "VK", "Чат", "Иван", "m" + i);
+        }
+
+        assertEquals(maxRows, store.pendingCount());
+        List<String> keys = store.recentKeys(maxRows + extra);
+        assertEquals(maxRows, keys.size());
+        assertEquals("k" + (maxRows + extra - 1), keys.get(0));
+        assertEquals("k" + extra, keys.get(keys.size() - 1));
+    }
+
+    private static int maxRows() throws Exception {
+        Field field = EventStore.class.getDeclaredField("MAX_ROWS");
+        field.setAccessible(true);
+        return field.getInt(null);
+    }
+}

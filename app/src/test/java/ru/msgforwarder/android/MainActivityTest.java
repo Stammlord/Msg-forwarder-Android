@@ -1,0 +1,280 @@
+package ru.msgforwarder.android;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Application;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.TextView;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowToast;
+
+/** UI-настройки: значения по умолчанию, валидация и реакции на нажатия. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
+public final class MainActivityTest {
+    private static final String DB = "relay.db";
+
+    private Application context;
+    private SharedPreferences prefs;
+    private ActivityController<MainActivity> controller;
+    private MainActivity activity;
+
+    @Before
+    public void setUp() {
+        context = RuntimeEnvironment.getApplication();
+        prefs = context.getSharedPreferences("relay", Context.MODE_PRIVATE);
+        prefs.edit().clear().commit();
+        context.deleteDatabase(DB);
+        new LogStore(context).clear();
+        ShadowToast.reset();
+
+        controller = Robolectric.buildActivity(MainActivity.class).setup();
+        activity = controller.get();
+    }
+
+    @After
+    public void tearDown() {
+        controller.pause().stop().destroy();
+        prefs.edit().clear().commit();
+        context.deleteDatabase(DB);
+        new LogStore(context).clear();
+    }
+
+    @Test
+    public void showsDefaultsFromResources() {
+        assertEquals("https://api.day.app", editText(R.id.server).getText().toString());
+        assertEquals("VK Messenger", editText(R.id.title).getText().toString());
+        assertEquals("", editText(R.id.group).getText().toString());
+        assertEquals("", editText(R.id.sound).getText().toString());
+        assertEquals(activity.getString(R.string.status_disabled), text(R.id.status));
+        assertEquals(activity.getString(R.string.queue, 0), text(R.id.queue));
+        assertEquals(activity.getString(R.string.sent, 0), text(R.id.sent));
+        assertEquals(activity.getString(R.string.failed, 0), text(R.id.failed));
+        assertEquals(activity.getString(R.string.not_installed), text(R.id.device_status));
+        assertEquals(activity.getString(R.string.not_installed), text(R.id.key_status));
+        assertEquals("—", text(R.id.log_tail));
+    }
+
+    @Test
+    public void testButtonEnqueuesTestEvent() {
+        activity.findViewById(R.id.test).performClick();
+
+        EventStore events = new EventStore(context);
+        try {
+            assertEquals(1, events.pendingCount());
+            assertTrue(events.recentKeys(1).get(0).startsWith("test-"));
+        } finally {
+            events.close();
+        }
+        assertEquals(activity.getString(R.string.test_queued), ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    public void refreshShowsQueueCounters() {
+        EventStore events = new EventStore(context);
+        try {
+            events.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        } finally {
+            events.close();
+        }
+
+        activity.findViewById(R.id.refresh).performClick();
+
+        assertEquals(activity.getString(R.string.queue, 1), text(R.id.queue));
+    }
+
+    @Test
+    public void saveRejectsHttpServer() {
+        editText(R.id.server).setText("http://api.day.app");
+        editText(R.id.device).setText("device");
+
+        activity.findViewById(R.id.save).performClick();
+
+        assertNull(prefs.getString("bark_server", null));
+        assertTrue(new LogStore(context).tail(5).contains("saveError stage=server"));
+    }
+
+    @Test
+    public void saveRejectsServerWithPort() {
+        editText(R.id.server).setText("https://api.day.app:8443");
+        editText(R.id.device).setText("device");
+
+        activity.findViewById(R.id.save).performClick();
+
+        assertNull(prefs.getString("bark_server", null));
+        assertTrue(new LogStore(context).tail(5).contains("saveError stage=server"));
+    }
+
+    @Test
+    public void saveRejectsServerWithUserInfo() {
+        editText(R.id.server).setText("https://user:pass@api.day.app");
+        editText(R.id.device).setText("device");
+
+        activity.findViewById(R.id.save).performClick();
+
+        assertNull(prefs.getString("bark_server", null));
+        assertTrue(new LogStore(context).tail(5).contains("saveError stage=server"));
+    }
+
+    @Test
+    public void saveRejectsWhitespaceInDeviceKey() {
+        editText(R.id.device).setText("de vice");
+
+        activity.findViewById(R.id.save).performClick();
+
+        assertNull(prefs.getString("bark_server", null));
+        assertTrue(new LogStore(context).tail(5).contains("saveError stage=whitespace"));
+    }
+
+    @Test
+    public void saveRejectsEmptyDeviceKey() {
+        editText(R.id.device).setText("");
+
+        activity.findViewById(R.id.save).performClick();
+
+        assertNull(prefs.getString("bark_server", null));
+        assertTrue(new LogStore(context).tail(5).contains("saveError stage=device"));
+    }
+
+    @Test
+    public void saveRejectsWrongEncryptionKeyLength() {
+        editText(R.id.device).setText("device");
+        ((CheckBox) activity.findViewById(R.id.encrypt)).setChecked(true);
+        editText(R.id.encrypt_key).setText("short");
+
+        activity.findViewById(R.id.save).performClick();
+
+        assertNull(prefs.getString("bark_server", null));
+        assertTrue(new LogStore(context).tail(5).contains("saveError stage=key_length"));
+    }
+
+    @Test
+    public void encryptionCheckboxTogglesKeyFields() {
+        CheckBox encrypt = activity.findViewById(R.id.encrypt);
+        View label = activity.findViewById(R.id.encrypt_key_label);
+        View field = activity.findViewById(R.id.encrypt_key);
+
+        assertEquals(View.GONE, label.getVisibility());
+        assertEquals(View.GONE, field.getVisibility());
+
+        encrypt.setChecked(true);
+
+        assertEquals(View.VISIBLE, label.getVisibility());
+        assertEquals(View.VISIBLE, field.getVisibility());
+
+        encrypt.setChecked(false);
+
+        assertEquals(View.GONE, label.getVisibility());
+        assertEquals(View.GONE, field.getVisibility());
+    }
+
+    @Test
+    public void showSecretsTogglesPasswordMask() {
+        CheckBox showSecrets = activity.findViewById(R.id.show_secrets);
+        EditText device = editText(R.id.device);
+
+        assertEquals(InputType.TYPE_TEXT_VARIATION_PASSWORD, variation(device));
+
+        showSecrets.setChecked(true);
+
+        assertEquals(InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, variation(device));
+
+        showSecrets.setChecked(false);
+
+        assertEquals(InputType.TYPE_TEXT_VARIATION_PASSWORD, variation(device));
+    }
+
+    @Test
+    public void listenerStatusIsUpdatedOnRefresh() {
+        ComponentName component = new ComponentName(activity, VkRelayListener.class);
+        Settings.Secure.putString(context.getContentResolver(), "enabled_notification_listeners",
+                component.flattenToString());
+
+        activity.findViewById(R.id.refresh).performClick();
+
+        assertEquals(activity.getString(R.string.status_enabled), text(R.id.status));
+    }
+
+    @Test
+    public void sentBroadcastForTestEventShowsSuccessToast() {
+        Intent intent = new Intent(RelayService.ACTION_SENT);
+        intent.setPackage(context.getPackageName());
+        intent.putExtra(RelayService.EXTRA_KEY, "test-123");
+
+        context.sendBroadcast(intent);
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(activity.getString(R.string.test_sent), ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    public void failedBroadcastForTestEventShowsFailureToast() {
+        Intent intent = new Intent(RelayService.ACTION_FAILED);
+        intent.setPackage(context.getPackageName());
+        intent.putExtra(RelayService.EXTRA_KEY, "test-123");
+
+        context.sendBroadcast(intent);
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(activity.getString(R.string.test_failed), ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    public void broadcastForRegularEventDoesNotShowToast() {
+        Intent intent = new Intent(RelayService.ACTION_SENT);
+        intent.setPackage(context.getPackageName());
+        intent.putExtra(RelayService.EXTRA_KEY, "event-123");
+
+        context.sendBroadcast(intent);
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertNull(ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    public void shareButtonOpensChooserWithLogUri() {
+        activity.findViewById(R.id.share).performClick();
+
+        Intent started = shadowOf(activity).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(Intent.ACTION_CHOOSER, started.getAction());
+        Intent inner = started.getParcelableExtra(Intent.EXTRA_INTENT);
+        assertNotNull(inner);
+        assertEquals(Intent.ACTION_SEND, inner.getAction());
+        assertEquals(LogProvider.URI, inner.getParcelableExtra(Intent.EXTRA_STREAM));
+    }
+
+    private EditText editText(int id) {
+        return activity.findViewById(id);
+    }
+
+    private String text(int id) {
+        return ((TextView) activity.findViewById(id)).getText().toString();
+    }
+
+    private static int variation(EditText editText) {
+        return editText.getInputType() & InputType.TYPE_MASK_VARIATION;
+    }
+}
