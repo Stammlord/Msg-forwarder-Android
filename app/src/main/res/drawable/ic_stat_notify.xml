@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Мини-версия иконки приложения: квадрат, разделённый диагональю -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M2,2 L20,2 L2,20 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22,22 L22,4 L4,22 Z" />
+</vector>

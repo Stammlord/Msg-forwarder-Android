@@ -5,7 +5,9 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M0,0h108v108H0z">
+
+    <!-- Левая половина: VK -->
+    <path android:pathData="M0,0 L108,0 L0,108 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:startX="0"
@@ -15,6 +17,21 @@
                 android:type="linear">
                 <item android:offset="0" android:color="#FF0077FF" />
                 <item android:offset="1" android:color="#FF0047B3" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Правая половина: Bark -->
+    <path android:pathData="M0,108 L108,0 L108,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="108"
+                android:endX="108"
+                android:endY="0"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFB300" />
+                <item android:offset="1" android:color="#FFFF9500" />
             </gradient>
         </aapt:attr>
     </path>

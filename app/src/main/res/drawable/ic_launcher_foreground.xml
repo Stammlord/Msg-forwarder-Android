@@ -5,30 +5,34 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Знак VK -->
+    <!-- Прямая линия раздела -->
     <path
-        android:pathData="M24,45 L38,72 L52,45"
+        android:pathData="M-2,110 L110,-2"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="8"
+        android:strokeWidth="5"
+        android:strokeLineCap="butt" />
+
+    <!-- Уменьшенный знак VK рядом с линией -->
+    <path
+        android:pathData="M20,24 L31,42 L42,24"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M62,44 L62,72 M79,45 L62,61 M67,59 L83,72"
+        android:pathData="M49,24 L49,42 M61,25 L49,36 M53,32 L58,42"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="8"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 
-    <!-- Бейдж с колокольчиком Bark -->
+    <!-- Колокольчик Bark в правой половине -->
     <path
-        android:pathData="M80,17 a13,13 0 1,0 0,26 a13,13 0 1,0 0,-26"
-        android:fillColor="#FFFF9500" />
-    <path
-        android:pathData="M74,32 C74,26 86,26 86,32 L88,35 L72,35 Z"
+        android:pathData="M62,68 C62,60 84,60 84,68 L87,72 L59,72 Z"
         android:fillColor="#FFFFFF" />
     <path
-        android:pathData="M77,38 Q80,41 83,38"
+        android:pathData="M66,74 Q73,81 80,74"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.5"
+        android:strokeWidth="3"
         android:strokeLineCap="round" />
 </vector>

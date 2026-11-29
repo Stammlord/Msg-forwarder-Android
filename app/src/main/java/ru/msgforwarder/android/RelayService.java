@@ -6,6 +6,9 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -123,6 +126,18 @@ public final class RelayService extends Service {
         }
     }
 
+    private Bitmap launcherBitmap() {
+        try {
+            Drawable drawable = getResources().getDrawable(R.mipmap.ic_launcher, getTheme());
+            Bitmap bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+            drawable.setBounds(0, 0, bitmap.getWidth(), bitmap.getHeight());
+            drawable.draw(new Canvas(bitmap));
+            return bitmap;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private Notification buildNotification() {
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -131,7 +146,8 @@ public final class RelayService extends Service {
             builder = new Notification.Builder(this);
         }
         return builder
-                .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                .setSmallIcon(R.drawable.ic_stat_notify)
+                .setLargeIcon(launcherBitmap())
                 .setContentTitle("Мост VK → Bark")
                 .setContentText("Пересылка уведомлений активна")
                 .setOngoing(true)
