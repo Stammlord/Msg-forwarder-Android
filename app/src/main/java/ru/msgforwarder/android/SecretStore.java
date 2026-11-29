@@ -31,6 +31,7 @@ final class SecretStore {
     }
 
     String getSecret(String key, String fallback) {
+        lastError = "";
         String encoded = prefs.getString("enc_" + key, null);
         if (encoded == null) {
             return fallback;
@@ -55,6 +56,7 @@ final class SecretStore {
     }
 
     boolean verifySecret(String key, String expected) {
+        lastError = "";
         String actual = getSecret(key, null);
         if (expected == null ? actual == null : expected.equals(actual)) {
             return true;
@@ -68,6 +70,7 @@ final class SecretStore {
     }
 
     boolean putSecret(String key, String value) {
+        lastError = "";
         if (value == null) {
             value = "";
         }
@@ -118,7 +121,7 @@ final class SecretStore {
         prefs.edit().putBoolean(key, value).apply();
     }
 
-    private SecretKey key() throws Exception {
+    private synchronized SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance(ANDROID_KEYSTORE);
         store.load(null);
         if (store.containsAlias(ALIAS)) {

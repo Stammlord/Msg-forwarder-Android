@@ -3,6 +3,7 @@ package ru.msgforwarder.android;
 import android.net.Uri;
 import android.util.Base64;
 
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -24,6 +25,7 @@ final class BarkSender {
     private static final String KEY_GROUP = "bark_group";
     private static final String KEY_SOUND = "bark_sound";
     private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final SecretStore store;
 
@@ -53,8 +55,9 @@ final class BarkSender {
 
         if (store.getBoolean(KEY_ENCRYPT, false)) {
             String secret = store.getSecret(KEY_SECRET, "");
-            if (secret.length() != 16) {
-                throw new IllegalStateException("Ключ шифрования Bark должен быть ровно 16 символов");
+            byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
+            if (keyBytes.length != 16) {
+                throw new IllegalStateException("Ключ шифрования Bark должен быть ровно 16 байт UTF-8 (ASCII)");
             }
             String inner = "{" + "\"title\":" + quote(title)
                     + ",\"subtitle\":" + quote(subtitle)
@@ -64,7 +67,7 @@ final class BarkSender {
             String iv = randomIv();
             Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
             cipher.init(Cipher.ENCRYPT_MODE,
-                    new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "AES"),
+                    new SecretKeySpec(keyBytes, "AES"),
                     new IvParameterSpec(iv.getBytes(StandardCharsets.UTF_8)));
             byte[] encrypted = cipher.doFinal(inner.getBytes(StandardCharsets.UTF_8));
             json.append("\"body\":").append(quote("Зашифрованное сообщение")).append(",");
@@ -79,28 +82,41 @@ final class BarkSender {
         json.append("}");
 
         String endpoint = server.endsWith("/") ? server + "push" : server + "/push";
-        HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
-        connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(20000);
-        connection.setRequestMethod("POST");
-        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        connection.setDoOutput(true);
-        try (OutputStream out = connection.getOutputStream()) {
-            out.write(json.toString().getBytes(StandardCharsets.UTF_8));
-        }
-        int code = connection.getResponseCode();
-        connection.disconnect();
-        if (code < 200 || code >= 300) {
-            throw new IllegalStateException("Bark HTTP " + code);
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(endpoint).openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(20000);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            connection.setDoOutput(true);
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(json.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new IllegalStateException("Bark HTTP " + code);
+            }
+        } finally {
+            if (connection != null) {
+                try {
+                    InputStream error = connection.getErrorStream();
+                    if (error != null) {
+                        error.close();
+                    }
+                } catch (Exception ignored) {
+                    // Закрытие best-effort.
+                }
+                connection.disconnect();
+            }
         }
     }
 
     private static String randomIv() {
-        SecureRandom random = new SecureRandom();
         StringBuilder out = new StringBuilder(16);
         for (int i = 0; i < 16; i++) {
-            out.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
+            out.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
         }
         return out.toString();
     }

@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.ClipData;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -13,6 +14,8 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.nio.charset.StandardCharsets;
 
 public final class MainActivity extends Activity {
     private SecretStore store;
@@ -68,6 +71,10 @@ public final class MainActivity extends Activity {
         encryptBox.setOnCheckedChangeListener((button, checked) -> updateKeyVisibility());
         updateKeyVisibility();
         updateSecretStatus();
+        if ((store.hasSecret("bark_device_key") && store.getSecret("bark_device_key", "").isEmpty())
+                || (store.hasSecret("bark_key") && store.getSecret("bark_key", "").isEmpty())) {
+            Toast.makeText(this, "Секреты недоступны, введите их заново", Toast.LENGTH_LONG).show();
+        }
 
         findViewById(R.id.access).setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
@@ -75,25 +82,69 @@ public final class MainActivity extends Activity {
         findViewById(R.id.save).setOnClickListener(v -> {
             String deviceValue = device.getText().toString().trim();
             String keyValue = key.getText().toString().trim();
-            boolean deviceOk = store.putSecret("bark_device_key", deviceValue);
-            boolean keyOk = encryptBox.isChecked()
-                    ? store.putSecret("bark_key", keyValue)
-                    : store.hasSecret("bark_key");
-            store.put("bark_server", server.getText().toString().trim());
-            store.put("bark_title", title.getText().toString().trim());
-            store.put("bark_group", group.getText().toString().trim());
-            store.put("bark_sound", sound.getText().toString().trim());
-            store.putBoolean("bark_encrypt", encryptBox.isChecked());
 
-            boolean verified = deviceOk && keyOk
-                    && deviceValue.equals(store.getSecret("bark_device_key", ""))
-                    && (!encryptBox.isChecked() || keyValue.equals(store.getSecret("bark_key", "")));
+            String serverValue = server.getText().toString().trim();
+            Uri serverUri = Uri.parse(serverValue);
+            if (!"https".equalsIgnoreCase(serverUri.getScheme()) || serverUri.getHost() == null
+                    || serverUri.getUserInfo() != null || serverUri.getPort() != -1) {
+                Toast.makeText(this, "Адрес Bark: только https, без порта и логина", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (!noHiddenWhitespace(serverValue) || !noHiddenWhitespace(deviceValue)
+                    || !noHiddenWhitespace(keyValue)) {
+                Toast.makeText(this, "В полях есть пробелы или невидимые символы", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (deviceValue.isEmpty()) {
+                Toast.makeText(this, "Введите device key Bark", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (encryptBox.isChecked() && keyValue.getBytes(StandardCharsets.UTF_8).length != 16) {
+                Toast.makeText(this, "Ключ шифрования: ровно 16 байт UTF-8 (ASCII)", Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            if (!store.putSecret("bark_device_key", deviceValue)) {
+                Toast.makeText(this, "Запись device key: " + store.getLastError(), Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (!store.verifySecret("bark_device_key", deviceValue)) {
+                Toast.makeText(this, "Проверка device key: " + store.getLastError(), Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            if (encryptBox.isChecked()) {
+                if (!store.putSecret("bark_key", keyValue)) {
+                    Toast.makeText(this, "Запись ключа шифрования: " + store.getLastError(), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (!store.verifySecret("bark_key", keyValue)) {
+                    Toast.makeText(this, "Проверка ключа шифрования: " + store.getLastError(), Toast.LENGTH_LONG).show();
+                    return;
+                }
+            }
+
+            String titleValue = title.getText().toString().trim();
+            String groupValue = group.getText().toString().trim();
+            String soundValue = sound.getText().toString().trim();
+            boolean encryptValue = encryptBox.isChecked();
+            store.put("bark_server", serverValue);
+            store.put("bark_title", titleValue);
+            store.put("bark_group", groupValue);
+            store.put("bark_sound", soundValue);
+            store.putBoolean("bark_encrypt", encryptValue);
+
+            boolean settingsOk = serverValue.equals(store.get("bark_server", ""))
+                    && titleValue.equals(store.get("bark_title", ""))
+                    && groupValue.equals(store.get("bark_group", ""))
+                    && soundValue.equals(store.get("bark_sound", ""))
+                    && encryptValue == store.getBoolean("bark_encrypt", !encryptValue);
             updateSecretStatus();
             refresh();
-            if (verified) {
+            if (settingsOk) {
                 Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show();
             } else {
-                Toast.makeText(this, "Ошибка сохранения секретов", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Ошибка сохранения настроек", Toast.LENGTH_LONG).show();
             }
         });
 
@@ -114,6 +165,16 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+    }
+
+    private static boolean noHiddenWhitespace(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (Character.isWhitespace(c) || c == '\u00A0' || c == '\u2007' || c == '\u202F') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void updateKeyVisibility() {

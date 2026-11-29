@@ -66,8 +66,9 @@ public final class VkRelayListener extends NotificationListenerService {
         int added = 0;
         Parcelable[] raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (raw != null) {
-            int limit = Math.min(raw.length, MAX_MESSAGES);
-            for (int i = 0; i < limit; i++) {
+            // Массив растёт от старых сообщений к новым: при переполнении берём последние.
+            int start = Math.max(0, raw.length - MAX_MESSAGES);
+            for (int i = start; i < raw.length; i++) {
                 Parcelable item = raw[i];
                 if (!(item instanceof Bundle)) {
                     continue;
@@ -105,7 +106,7 @@ public final class VkRelayListener extends NotificationListenerService {
         if (cleanText.length() > MAX_TEXT) {
             cleanText = cleanText.substring(0, MAX_TEXT);
         }
-        String key = hash(ts + "|" + sender + "|" + cleanText);
+        String key = hash("VK|" + chat + "|" + ts + "|" + sender + "|" + cleanText);
         return store.enqueue(key, ts, "VK", chat, sender, cleanText);
     }
 
@@ -134,8 +135,8 @@ public final class VkRelayListener extends NotificationListenerService {
                 out.append(String.format("%02x", b & 0xff));
             }
             return out.toString();
-        } catch (Exception ignored) {
-            return Integer.toHexString(value.hashCode());
+        } catch (Exception e) {
+            throw new IllegalStateException("SHA-256 недоступен", e);
         }
     }
 }

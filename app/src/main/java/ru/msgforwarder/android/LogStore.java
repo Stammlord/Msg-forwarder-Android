@@ -35,7 +35,14 @@ final class LogStore {
             if (file.exists() && file.length() >= MAX_BYTES) {
                 File backup = new File(context.getFilesDir(), BACKUP);
                 backup.delete();
-                file.renameTo(backup);
+                if (!file.renameTo(backup) && file.exists()) {
+                    // Если переименование не удалось — обнуляем файл, чтобы не расти бесконечно.
+                    try {
+                        new FileOutputStream(file, false).close();
+                    } catch (IOException ignored) {
+                        // Лог не должен ронять приложение.
+                    }
+                }
             }
             try (FileOutputStream out = new FileOutputStream(file, true)) {
                 out.write((line + "\n").getBytes(StandardCharsets.UTF_8));

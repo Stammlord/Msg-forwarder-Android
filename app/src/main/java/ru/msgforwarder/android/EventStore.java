@@ -93,7 +93,8 @@ final class EventStore extends SQLiteOpenHelper {
 
     List<String> recentKeys(int limit) {
         SQLiteDatabase db = getReadableDatabase();
-        Cursor cursor = db.query(TABLE, new String[]{"event_key"}, null, null, null, null, "ts DESC", String.valueOf(limit));
+        Cursor cursor = db.rawQuery("SELECT event_key FROM " + TABLE + " ORDER BY ts DESC LIMIT ?",
+                new String[]{String.valueOf(limit)});
         List<String> keys = new ArrayList<>();
         try {
             while (cursor.moveToNext()) {
