@@ -15,6 +15,7 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
     private static final String MAX = "ru.oneme.app";
     private static final String PREFS = "diagnostic";
     private static final String KEY_MARKER = "marker";
+    private static final String KEY_ALL_PACKAGES = "all_packages";
 
     private LogStore logStore;
 
@@ -54,7 +55,7 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
 
     private void logNotification(StatusBarNotification sbn, String event) {
         String pkg = sbn.getPackageName();
-        if (!VK.equals(pkg) && !VK_MESSENGER.equals(pkg) && !MAX.equals(pkg)) {
+        if (!watchAll() && !VK.equals(pkg) && !VK_MESSENGER.equals(pkg) && !MAX.equals(pkg)) {
             return;
         }
         Notification notification = sbn.getNotification();
@@ -118,7 +119,7 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         String pkg = sbn.getPackageName();
-        if (!VK.equals(pkg) && !VK_MESSENGER.equals(pkg) && !MAX.equals(pkg)) {
+        if (!watchAll() && !VK.equals(pkg) && !VK_MESSENGER.equals(pkg) && !MAX.equals(pkg)) {
             return;
         }
         logStore.append("removed pkg=" + pkg
@@ -143,6 +144,10 @@ public final class DiagnosticNotificationListener extends NotificationListenerSe
 
     private String getMarker() {
         return getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_MARKER, "");
+    }
+
+    private boolean watchAll() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ALL_PACKAGES, false);
     }
 
     private static String typeOf(Object value) {

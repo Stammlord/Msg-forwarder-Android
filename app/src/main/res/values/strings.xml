@@ -6,6 +6,7 @@
     <string name="status_disabled">Доступ к уведомлениям: выключен — нажмите «Открыть доступ»</string>
     <string name="access">Открыть доступ к уведомлениям</string>
     <string name="refresh">Обновить статус</string>
+    <string name="all_packages">Логировать все приложения (только имена package)</string>
     <string name="marker_label">Контрольное сообщение ( логируется целиком ):</string>
     <string name="show">Показать лог</string>
     <string name="share">Отправить лог</string>

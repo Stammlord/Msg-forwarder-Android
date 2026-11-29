@@ -10,12 +10,14 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
     private static final String PREFS = "diagnostic";
     private static final String KEY_MARKER = "marker";
+    private static final String KEY_ALL_PACKAGES = "all_packages";
 
     private LogStore logStore;
     private TextView statusView;
@@ -39,6 +41,13 @@ public final class MainActivity extends Activity {
                         .putString(KEY_MARKER, s.toString()).apply();
             }
         });
+
+        CheckBox allPackages = findViewById(R.id.all_packages);
+        allPackages.setChecked(getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(KEY_ALL_PACKAGES, false));
+        allPackages.setOnCheckedChangeListener((button, checked) ->
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(KEY_ALL_PACKAGES, checked).apply());
 
         findViewById(R.id.access).setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
