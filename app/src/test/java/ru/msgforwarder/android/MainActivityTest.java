@@ -49,6 +49,7 @@ public final class MainActivityTest {
         context.deleteDatabase(DB);
         new LogStore(context).clear();
         ShadowToast.reset();
+        setConnected(false);
 
         controller = Robolectric.buildActivity(MainActivity.class).setup();
         activity = controller.get();
@@ -60,6 +61,17 @@ public final class MainActivityTest {
         prefs.edit().clear().commit();
         context.deleteDatabase(DB);
         new LogStore(context).clear();
+        setConnected(false);
+    }
+
+    private static void setConnected(boolean value) {
+        try {
+            java.lang.reflect.Field field = VkRelayListener.class.getDeclaredField("connected");
+            field.setAccessible(true);
+            field.set(null, value);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     @Test
@@ -207,14 +219,26 @@ public final class MainActivityTest {
     }
 
     @Test
-    public void listenerStatusIsUpdatedOnRefresh() {
+    public void listenerStatusIsUpdatedOnRefresh() throws Exception {
+        ComponentName component = new ComponentName(activity, VkRelayListener.class);
+        Settings.Secure.putString(context.getContentResolver(), "enabled_notification_listeners",
+                component.flattenToString());
+        setConnected(true);
+
+        activity.findViewById(R.id.refresh).performClick();
+
+        assertEquals(activity.getString(R.string.status_enabled), text(R.id.status));
+    }
+
+    @Test
+    public void showsNotConnectedWhenPermissionGrantedButListenerIsDown() {
         ComponentName component = new ComponentName(activity, VkRelayListener.class);
         Settings.Secure.putString(context.getContentResolver(), "enabled_notification_listeners",
                 component.flattenToString());
 
         activity.findViewById(R.id.refresh).performClick();
 
-        assertEquals(activity.getString(R.string.status_enabled), text(R.id.status));
+        assertEquals(activity.getString(R.string.status_not_connected), text(R.id.status));
     }
 
     @Test

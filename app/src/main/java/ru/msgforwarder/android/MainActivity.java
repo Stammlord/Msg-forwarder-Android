@@ -199,11 +199,15 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, R.string.test_queued, Toast.LENGTH_SHORT).show();
         });
 
-        findViewById(R.id.refresh).setOnClickListener(v -> refresh());
+        findViewById(R.id.refresh).setOnClickListener(v -> {
+            VkRelayListener.reconnect(this);
+            refresh();
+        });
         findViewById(R.id.share).setOnClickListener(v -> shareLog());
         findViewById(R.id.update_app).setOnClickListener(v -> startUpdate());
 
         RelayService.start(this);
+        VkRelayListener.reconnect(this);
         refresh();
     }
 
@@ -217,6 +221,7 @@ public final class MainActivity extends Activity {
             registerReceiver(resultReceiver, filter);
             receiverRegistered = true;
         }
+        VkRelayListener.reconnect(this);
         refresh();
     }
 
@@ -255,7 +260,13 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh() {
-        statusView.setText(listenerEnabled() ? R.string.status_enabled : R.string.status_disabled);
+        if (!listenerEnabled()) {
+            statusView.setText(R.string.status_disabled);
+        } else if (!VkRelayListener.isConnected()) {
+            statusView.setText(R.string.status_not_connected);
+        } else {
+            statusView.setText(R.string.status_enabled);
+        }
         queueView.setText(getString(R.string.queue, events.pendingCount()));
         sentView.setText(getString(R.string.sent, events.sentCount()));
         failedView.setText(getString(R.string.failed, events.failedCount()));

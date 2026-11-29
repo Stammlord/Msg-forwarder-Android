@@ -2,8 +2,11 @@ package ru.msgforwarder.android;
 
 import android.app.Notification;
 import android.app.Person;
+import android.content.ComponentName;
+import android.content.Context;
 import android.os.Bundle;
 import android.os.Parcelable;
+import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
@@ -15,6 +18,31 @@ public final class VkRelayListener extends NotificationListenerService {
     private static final String VK_MESSENGER = "com.vk.im";
     private static final int MAX_TEXT = 2048;
     private static final int MAX_MESSAGES = 20;
+
+    private static volatile boolean connected;
+
+    /** Привязка к системе иногда не восстанавливается после обновления APK. */
+    static void reconnect(Context context) {
+        if (!listenerEnabled(context)) {
+            return;
+        }
+        try {
+            requestRebind(new ComponentName(context, VkRelayListener.class));
+            new LogStore(context).append("listener=rebindRequested");
+        } catch (Throwable t) {
+            new LogStore(context).append("listener=rebindError " + LogStore.describe(t));
+        }
+    }
+
+    static boolean isConnected() {
+        return connected;
+    }
+
+    private static boolean listenerEnabled(Context context) {
+        String flat = Settings.Secure.getString(context.getContentResolver(),
+                "enabled_notification_listeners");
+        return flat != null && flat.contains(new ComponentName(context, VkRelayListener.class).getClassName());
+    }
 
     private EventStore store;
     private LogStore log;
@@ -30,12 +58,14 @@ public final class VkRelayListener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        connected = true;
         log.append("listener=connected");
     }
 
     @Override
     public void onListenerDisconnected() {
         super.onListenerDisconnected();
+        connected = false;
         log.append("listener=disconnected");
     }
 

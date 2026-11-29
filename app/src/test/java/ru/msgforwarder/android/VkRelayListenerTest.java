@@ -282,6 +282,15 @@ public final class VkRelayListenerTest {
         return message;
     }
 
+    @Test
+    public void reconnectWithoutPermissionDoesNotLogOrThrow() {
+        new LogStore(context).clear();
+
+        VkRelayListener.reconnect(context);
+
+        assertEquals("", new LogStore(context).tail(5));
+    }
+
     private List<EventStore.Event> drain() {
         List<EventStore.Event> result = new ArrayList<>();
         EventStore.Event event;

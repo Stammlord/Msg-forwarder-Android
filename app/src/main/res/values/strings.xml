@@ -5,6 +5,7 @@
     <string name="status_title">Статус</string>
     <string name="status_enabled">Доступ к уведомлениям: включён</string>
     <string name="status_disabled">Доступ к уведомлениям: выключен</string>
+    <string name="status_not_connected">Доступ включён, слушатель не подключён — нажмите «Статус»</string>
     <string name="queue">В очереди: %1$d</string>
     <string name="sent">Отправлено: %1$d</string>
     <string name="failed">Ошибок: %1$d</string>
