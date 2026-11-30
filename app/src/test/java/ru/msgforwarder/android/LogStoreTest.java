@@ -50,9 +50,9 @@ public final class LogStoreTest {
         log.append("second");
         log.append("third");
 
-        assertEquals("first\nsecond\nthird\n", log.tail(10));
-        assertEquals("second\nthird\n", log.tail(2));
-        assertEquals("third\n", log.tail(1));
+        assertEquals("first\nsecond\nthird\n", stripTimestamps(log.tail(10)));
+        assertEquals("second\nthird\n", stripTimestamps(log.tail(2)));
+        assertEquals("third\n", stripTimestamps(log.tail(1)));
     }
 
     @Test
@@ -64,7 +64,7 @@ public final class LogStoreTest {
     @Test
     public void tailKeepsUnicode() {
         log.append("Привет, мир! 😀");
-        assertEquals("Привет, мир! 😀\n", log.tail(5));
+        assertEquals("Привет, мир! 😀\n", stripTimestamps(log.tail(5)));
     }
 
     @Test
@@ -92,7 +92,7 @@ public final class LogStoreTest {
         File backup = new File(context.getFilesDir(), "diagnostic.log.1");
         assertTrue("бэкап не создан", backup.exists());
         assertTrue(backup.length() >= MAX_BYTES);
-        assertEquals("after-rotation\n", log.tail(10));
+        assertEquals("after-rotation\n", stripTimestamps(log.tail(10)));
         assertTrue(log.currentFile().length() < MAX_BYTES);
     }
 
@@ -118,7 +118,17 @@ public final class LogStoreTest {
         assertEquals(new File(context.getFilesDir(), "diagnostic.log"), log.currentFile());
         log.append("x");
         byte[] bytes = readAll(log.currentFile());
-        assertEquals("x\n", new String(bytes, StandardCharsets.UTF_8));
+        assertEquals("x\n", stripTimestamps(new String(bytes, StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    public void appendedLinesHaveTimestampPrefix() {
+        log.append("timed");
+        assertTrue(log.tail(1).matches("(?s)^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} timed\\n$"));
+    }
+
+    private static String stripTimestamps(String text) {
+        return text.replaceAll("(?m)^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} ", "");
     }
 
     private static byte[] readAll(File file) {

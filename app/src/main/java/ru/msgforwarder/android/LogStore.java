@@ -9,8 +9,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
+import java.util.Date;
 import java.util.Deque;
+import java.util.Locale;
 
 /** Приватный лог диагностики: ротация 1 МБ + один бэкап. */
 final class LogStore {
@@ -60,8 +63,10 @@ final class LogStore {
                     }
                 }
             }
+            String stamped = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                    .format(new Date()) + " " + line;
             try (FileOutputStream out = new FileOutputStream(file, true)) {
-                out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                out.write((stamped + "\n").getBytes(StandardCharsets.UTF_8));
             } catch (IOException ignored) {
                 // Диагностический лог не должен ронять приложение.
             }

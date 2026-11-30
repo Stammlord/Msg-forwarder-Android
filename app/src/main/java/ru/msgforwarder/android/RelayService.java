@@ -9,17 +9,24 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 
+import java.net.InetAddress;
+import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import javax.net.ssl.HttpsURLConnection;
 
 /** Фоновый отправитель очереди в Bark. */
 public final class RelayService extends Service {
     private static final String CHANNEL = "relay";
     private static final int NOTIFICATION_ID = 1;
+    private static final long HEARTBEAT_MS = 5L * 60L * 1000L;
+    private static final long PROBE_MS = 15L * 60L * 1000L;
     static final String ACTION_SENT = "ru.msgforwarder.android.SENT";
     static final String ACTION_FAILED = "ru.msgforwarder.android.FAILED";
     static final String EXTRA_KEY = "event_key";
@@ -32,6 +39,10 @@ public final class RelayService extends Service {
     private EventStore store;
     private BarkSender sender;
     private LogStore log;
+    private long startedAt;
+    private long lastHeartbeat;
+    private long lastProbe;
+    private volatile boolean probing;
 
     static void start(Context context) {
         Intent intent = new Intent(context, RelayService.class);
@@ -66,6 +77,9 @@ public final class RelayService extends Service {
         createChannel();
         startForeground(NOTIFICATION_ID, buildNotification());
         running = true;
+        startedAt = System.currentTimeMillis();
+        lastHeartbeat = startedAt;
+        lastProbe = startedAt;
         executor.execute(this::loop);
         log.append("service=started");
     }
@@ -94,6 +108,19 @@ public final class RelayService extends Service {
     private void loop() {
         while (running) {
             try {
+                long now = System.currentTimeMillis();
+                if (now - lastHeartbeat >= HEARTBEAT_MS) {
+                    lastHeartbeat = now;
+                    log.append("heartbeat uptime=" + ((now - startedAt) / 1000L)
+                            + " sent=" + store.sentCount()
+                            + " failed=" + store.failedCount()
+                            + " pending=" + store.pendingCount()
+                            + " listener=" + (VkRelayListener.isConnected() ? 1 : 0));
+                }
+                if (now - lastProbe >= PROBE_MS) {
+                    lastProbe = now;
+                    probeNetwork();
+                }
                 EventStore.Event event = store.nextPending();
                 if (event == null) {
                     // Ждём не дольше 100 мс, но сразу просыпаемся по wake().
@@ -125,6 +152,55 @@ public final class RelayService extends Service {
                 sleep(1000);
             }
         }
+    }
+
+    /** Редкая проверка DNS и доступности хоста Bark; выполняется вне рабочего потока очереди. */
+    private void probeNetwork() {
+        if (probing) {
+            return;
+        }
+        probing = true;
+        new Thread(() -> {
+            try {
+                String server = new SecretStore(this).get("bark_server", "https://api.day.app").trim();
+                Uri uri = Uri.parse(server);
+                String host = uri.getHost();
+                if (!"https".equalsIgnoreCase(uri.getScheme()) || host == null
+                        || uri.getPort() != -1 || uri.getUserInfo() != null) {
+                    log.append("net barkHost=invalid");
+                    return;
+                }
+                try {
+                    InetAddress.getByName(host);
+                    log.append("net dnsBark=ok");
+                } catch (Exception e) {
+                    log.append("net dnsBark=" + LogStore.describe(e));
+                }
+                try {
+                    InetAddress.getByName("ya.ru");
+                    log.append("net dnsYandex=ok");
+                } catch (Exception e) {
+                    log.append("net dnsYandex=" + LogStore.describe(e));
+                }
+                HttpsURLConnection connection = null;
+                try {
+                    connection = (HttpsURLConnection) new URL("https://" + host + "/").openConnection();
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setConnectTimeout(8000);
+                    connection.setReadTimeout(8000);
+                    connection.setRequestMethod("HEAD");
+                    log.append("net barkHttp=" + connection.getResponseCode());
+                } catch (Exception e) {
+                    log.append("net barkHttp=" + LogStore.describe(e));
+                } finally {
+                    if (connection != null) {
+                        connection.disconnect();
+                    }
+                }
+            } finally {
+                probing = false;
+            }
+        }, "net-probe").start();
     }
 
     private static void sleep(long millis) {

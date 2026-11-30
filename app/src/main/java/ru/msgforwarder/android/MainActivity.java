@@ -110,10 +110,8 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "Секреты недоступны, введите их заново", Toast.LENGTH_LONG).show();
         }
 
-        android.view.View.OnClickListener openAccess = v ->
-                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-        findViewById(R.id.access).setOnClickListener(openAccess);
-        findViewById(R.id.open_listener_settings).setOnClickListener(openAccess);
+        findViewById(R.id.access).setOnClickListener(v ->
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
         findViewById(R.id.save).setOnClickListener(v -> {
             String deviceValue = device.getText().toString().trim();
@@ -203,6 +201,10 @@ public final class MainActivity extends Activity {
 
         findViewById(R.id.refresh).setOnClickListener(v -> {
             VkRelayListener.reconnect(this);
+            log.append("statusRefresh sent=" + events.sentCount()
+                    + " failed=" + events.failedCount()
+                    + " pending=" + events.pendingCount()
+                    + " listener=" + (VkRelayListener.isConnected() ? 1 : 0));
             refresh();
         });
         findViewById(R.id.share).setOnClickListener(v -> shareLog());

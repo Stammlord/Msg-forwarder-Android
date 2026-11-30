@@ -104,6 +104,14 @@ public final class MainActivityTest {
     }
 
     @Test
+    public void statusButtonWritesCountersToLog() {
+        activity.findViewById(R.id.refresh).performClick();
+
+        String tail = new LogStore(context).tail(5);
+        assertTrue(tail.contains("statusRefresh sent=0 failed=0 pending=0 listener=0"));
+    }
+
+    @Test
     public void refreshShowsQueueCounters() {
         EventStore events = new EventStore(context);
         try {

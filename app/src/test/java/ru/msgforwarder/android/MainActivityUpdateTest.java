@@ -92,15 +92,6 @@ public final class MainActivityUpdateTest {
     }
 
     @Test
-    public void listenerSettingsButtonOpensSystemSettings() {
-        activity.findViewById(R.id.open_listener_settings).performClick();
-
-        Intent started = shadowOf(activity).getNextStartedActivity();
-        assertNotNull(started);
-        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, started.getAction());
-    }
-
-    @Test
     public void updateButtonIsEnabledByDefault() {
         View button = activity.findViewById(R.id.update_app);
         assertTrue(button.isEnabled());

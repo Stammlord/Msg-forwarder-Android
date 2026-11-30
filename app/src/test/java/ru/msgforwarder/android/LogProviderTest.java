@@ -73,7 +73,8 @@ public final class LogProviderTest {
             descriptor.close();
         }
 
-        assertEquals("line-1\nline-2\n", content);
+        assertEquals("line-1\nline-2\n",
+                content.replaceAll("(?m)^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} ", ""));
     }
 
     @Test
