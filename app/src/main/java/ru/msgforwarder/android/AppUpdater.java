@@ -40,23 +40,42 @@ final class AppUpdater {
     static final class Release {
         final int versionCode;
         final String tag;
+        final String name;
         final String pageUrl;
         final String sha256;
 
-        Release(int versionCode, String tag, String pageUrl, String sha256) {
+        Release(int versionCode, String tag, String name, String pageUrl, String sha256) {
             this.versionCode = versionCode;
             this.tag = tag;
+            this.name = name;
             this.pageUrl = pageUrl;
             this.sha256 = sha256;
         }
     }
 
+    /** Источник сведений о релизе; в unit-тестах подменяется без обращения к сети. */
+    interface ReleaseSource {
+        Release check() throws Exception;
+    }
+
+    private static final ReleaseSource GITHUB_SOURCE = AppUpdater::checkGitHub;
+    private static volatile ReleaseSource source = GITHUB_SOURCE;
+
+    static void setReleaseSource(ReleaseSource value) {
+        source = value == null ? GITHUB_SOURCE : value;
+    }
+
     static Release check() throws Exception {
+        return source.check();
+    }
+
+    private static Release checkGitHub() throws Exception {
         String json = new String(readUrl(RELEASES_URL, "application/vnd.github+json"),
                 StandardCharsets.UTF_8);
         JSONObject release = new JSONObject(json);
         String tag = release.optString("tag_name", "");
         int version = parseVersion(tag);
+        String name = release.optString("name", tag);
         String pageUrl = release.optString("html_url", "");
         String sha256 = parseSha256(release.optString("body", ""));
         if (version <= 0) {
@@ -68,7 +87,7 @@ final class AppUpdater {
         if (sha256 == null) {
             throw new IllegalStateException("В описании релиза нет SHA-256 APK");
         }
-        return new Release(version, tag, pageUrl, sha256);
+        return new Release(version, tag, name, pageUrl, sha256);
     }
 
     static int currentVersion(Context context) throws Exception {

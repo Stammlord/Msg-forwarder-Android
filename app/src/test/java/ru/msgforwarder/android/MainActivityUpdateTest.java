@@ -35,6 +35,9 @@ public final class MainActivityUpdateTest {
 
     @Before
     public void setUp() {
+        AppUpdater.setReleaseSource(() -> new AppUpdater.Release(
+                6, "6", "0.2.4 — тест", "https://github.com/Stammlord/Msg-forwarder-Android/releases/tag/6",
+                "0000000000000000000000000000000000000000000000000000000000000000"));
         controller = Robolectric.buildActivity(MainActivity.class).setup();
         activity = controller.get();
     }
@@ -42,15 +45,18 @@ public final class MainActivityUpdateTest {
     @After
     public void tearDown() {
         controller.pause().stop().destroy();
+        AppUpdater.setReleaseSource(null);
     }
 
     @Test
     public void updateButtonAndVersionAreShown() {
         Button button = activity.findViewById(R.id.update_app);
-        TextView status = activity.findViewById(R.id.update_status);
+        TextView current = activity.findViewById(R.id.version_current);
+        TextView latest = activity.findViewById(R.id.version_latest);
         assertNotNull(button);
         assertEquals(activity.getString(R.string.update_app), button.getText().toString());
-        assertTrue(status.getText().toString().startsWith("Версия"));
+        assertTrue(current.getText().toString().startsWith("Установлено"));
+        assertNotNull(latest.getText().toString());
     }
 
     @Test

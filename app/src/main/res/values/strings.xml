@@ -32,8 +32,12 @@
     <string name="battery">Настройки батареи</string>
     <string name="battery_error">Не удалось открыть настройки батареи: %1$s</string>
     <string name="update_app">Обновить приложение</string>
-    <string name="update_current">Версия: %1$s (код %2$d)</string>
-    <string name="update_unknown_version">Версия: неизвестна</string>
+    <string name="version_installed">Установлено: %1$s (код %2$d)</string>
+    <string name="version_unknown">Установлено: версия неизвестна</string>
+    <string name="version_checking">На GitHub: проверка…</string>
+    <string name="version_latest">На GitHub: %1$s (тег %2$s)</string>
+    <string name="version_latest_new">На GitHub: %1$s (тег %2$s) — доступно новее</string>
+    <string name="version_latest_error">На GitHub: проверить не удалось (%1$s)</string>
     <string name="update_checking">Проверка релиза на GitHub…</string>
     <string name="update_none">Обновлений нет (последний релиз: %1$s)</string>
     <string name="update_ready">Доступна версия %1$s — откройте страницу релиза и установите APK</string>

@@ -52,6 +52,9 @@ public final class MainActivityTest {
         new LogStore(context).clear();
         ShadowToast.reset();
         setConnected(false);
+        AppUpdater.setReleaseSource(() -> new AppUpdater.Release(
+                6, "6", "0.2.4 — тест", "https://github.com/Stammlord/Msg-forwarder-Android/releases/tag/6",
+                "0000000000000000000000000000000000000000000000000000000000000000"));
 
         controller = Robolectric.buildActivity(MainActivity.class).setup();
         activity = controller.get();
@@ -60,6 +63,7 @@ public final class MainActivityTest {
     @After
     public void tearDown() {
         controller.pause().stop().destroy();
+        AppUpdater.setReleaseSource(null);
         prefs.edit().clear().commit();
         context.deleteDatabase(DB);
         new LogStore(context).clear();
