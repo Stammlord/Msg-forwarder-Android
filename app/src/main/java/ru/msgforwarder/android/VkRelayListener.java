@@ -192,7 +192,7 @@ public final class VkRelayListener extends NotificationListenerService {
             cleanText = cleanText.substring(0, MAX_TEXT);
         }
         String key = hash("VK|" + chat + "|" + ts + "|" + sender + "|" + cleanText);
-        return store.enqueue(key, ts, "VK", chat, sender, cleanText);
+        return store.enqueue(key, ts, System.currentTimeMillis(), "VK", chat, sender, cleanText);
     }
 
     private static String clean(String value) {

@@ -1,8 +1,10 @@
 package ru.msgforwarder.android;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -16,6 +18,7 @@ import android.os.PowerManager;
 
 import java.net.InetAddress;
 import java.net.URL;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -81,6 +84,7 @@ public final class RelayService extends Service {
         lastHeartbeat = startedAt;
         lastProbe = startedAt;
         executor.execute(this::loop);
+        scheduleHeartbeat();
         log.append("service=started");
     }
 
@@ -98,11 +102,23 @@ public final class RelayService extends Service {
     public void onDestroy() {
         running = false;
         executor.shutdownNow();
+        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        am.cancel(PendingIntent.getBroadcast(this, 0, new Intent(this, HeartbeatReceiver.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
         }
         log.append("service=stopped");
         super.onDestroy();
+    }
+
+    /** Heartbeat через AlarmManager.RTC_WAKEUP: не зависит от заморозки процесса в Doze. */
+    private void scheduleHeartbeat() {
+        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        Intent intent = new Intent(this, HeartbeatReceiver.class);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(this, 0, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        am.setRepeating(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + HEARTBEAT_MS, HEARTBEAT_MS, pendingIntent);
     }
 
     private void loop() {
@@ -133,8 +149,9 @@ public final class RelayService extends Service {
                 try {
                     wakeLock.acquire(10000);
                     sender.send(event);
-                    store.markSent(event.key);
-                    log.append("sent key=" + shortKey(event.key));
+                    long sentAt = System.currentTimeMillis();
+                    store.markSent(event.key, sentAt);
+                    log.append("sent key=" + shortKey(event.key) + " delay=" + formatDelay(sentAt - event.receivedAt) + " min");
                     notifyResult(ACTION_SENT, event.key);
                 } catch (Throwable t) {
                     store.markFailed(event.key);
@@ -201,6 +218,14 @@ public final class RelayService extends Service {
                 probing = false;
             }
         }, "net-probe").start();
+    }
+
+    /** Задержка между получением (NLS) и отправкой в Bark/Telegram, минуты. */
+    private static String formatDelay(long millis) {
+        if (millis < 0) {
+            return "0.0";
+        }
+        return String.format(Locale.US, "%.1f", millis / 60000.0);
     }
 
     private static void sleep(long millis) {

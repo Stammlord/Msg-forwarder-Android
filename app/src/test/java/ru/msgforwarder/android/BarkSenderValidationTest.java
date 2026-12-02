@@ -44,7 +44,7 @@ public final class BarkSenderValidationTest {
     }
 
     private static EventStore.Event event() {
-        return new EventStore.Event("key", 1L, "VK", "Чат", "Иван", "Привет", 0);
+        return new EventStore.Event("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "Привет", 0L, 0);
     }
 
     @Test

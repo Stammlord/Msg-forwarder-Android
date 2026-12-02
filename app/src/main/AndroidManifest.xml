@@ -47,6 +47,10 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".HeartbeatReceiver"
+            android:exported="false" />
+
         <provider
             android:name=".LogProvider"
             android:authorities="ru.msgforwarder.android.logprovider"

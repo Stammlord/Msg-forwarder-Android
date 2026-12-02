@@ -11,10 +11,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -115,7 +117,7 @@ public final class MainActivityTest {
     public void refreshShowsQueueCounters() {
         EventStore events = new EventStore(context);
         try {
-            events.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+            events.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         } finally {
             events.close();
         }
@@ -296,6 +298,21 @@ public final class MainActivityTest {
         assertNotNull(inner);
         assertEquals(Intent.ACTION_SEND, inner.getAction());
         assertEquals(LogProvider.URI, inner.getParcelableExtra(Intent.EXTRA_STREAM));
+    }
+
+    @Test
+    public void batteryButtonOpensBatteryOptimizationSettings() throws Exception {
+        Button battery = activity.findViewById(R.id.battery);
+        assertNotNull(battery);
+        assertEquals(activity.getString(R.string.battery), battery.getText().toString());
+
+        activity.findViewById(R.id.battery).performClick();
+
+        Intent started = shadowOf(activity).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals("android.settings.BATTERY_OPTIMIZATION_SETTINGS", started.getAction());
+        assertEquals(Uri.fromParts("package", activity.getPackageName(), null), started.getData());
+        assertTrue((started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
     }
 
     private EditText editText(int id) {

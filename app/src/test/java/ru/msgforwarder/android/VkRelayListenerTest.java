@@ -320,7 +320,7 @@ public final class VkRelayListenerTest {
         EventStore.Event event;
         while ((event = events.nextPending()) != null) {
             result.add(event);
-            events.markSent(event.key);
+            events.markSent(event.key, event.sentAt);
         }
         return result;
     }

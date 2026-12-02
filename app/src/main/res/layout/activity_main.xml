@@ -211,6 +211,24 @@
             android:textSize="13sp"
             android:text="@string/update_app" />
 
+        <Button
+            android:id="@+id/restart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:singleLine="true"
+            android:textSize="13sp"
+            android:text="@string/restart" />
+
+        <Button
+            android:id="@+id/battery"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:singleLine="true"
+            android:textSize="13sp"
+            android:text="@string/battery" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

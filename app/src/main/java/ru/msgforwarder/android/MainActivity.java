@@ -193,7 +193,7 @@ public final class MainActivity extends Activity {
 
         findViewById(R.id.test).setOnClickListener(v -> {
             long now = System.currentTimeMillis();
-            events.enqueue("test-" + now, now, "VK", "Тест", "", "Проверка VK → Bark");
+            events.enqueue("test-" + now, now, System.currentTimeMillis(), "VK", "Тест", "", "Проверка VK → Bark");
             RelayService.wake(this);
             refresh();
             Toast.makeText(this, R.string.test_queued, Toast.LENGTH_SHORT).show();
@@ -209,6 +209,8 @@ public final class MainActivity extends Activity {
         });
         findViewById(R.id.share).setOnClickListener(v -> shareLog());
         findViewById(R.id.update_app).setOnClickListener(v -> startUpdate());
+        findViewById(R.id.restart).setOnClickListener(v -> restartService());
+        findViewById(R.id.battery).setOnClickListener(v -> openBatteryOptimization());
 
         RelayService.start(this);
         VkRelayListener.reconnect(this);
@@ -347,6 +349,27 @@ public final class MainActivity extends Activity {
         } catch (Exception e) {
             updateStatus.setText(getString(R.string.update_error, LogStore.describe(e)));
             log.append("updatePageError " + LogStore.describe(e));
+        }
+    }
+
+    /** Принудительная остановка фонового сервиса и последующий запуск. */
+    private void restartService() {
+        stopService(new Intent(this, RelayService.class));
+        RelayService.start(this);
+        log.append("service=restartRequested");
+        refresh();
+    }
+
+    /** Открывает системные настройки «Батарея → Без ограничений» для приложения. */
+    private void openBatteryOptimization() {
+        Intent intent = new Intent("android.settings.BATTERY_OPTIMIZATION_SETTINGS");
+        intent.setData(Uri.fromParts("package", getPackageName(), null));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            log.append("batterySettingsError " + LogStore.describe(e));
+            Toast.makeText(this, getString(R.string.battery_error, LogStore.describe(e)), Toast.LENGTH_LONG).show();
         }
     }
 

@@ -51,7 +51,8 @@ public final class EventStoreTest {
 
     @Test
     public void enqueueStoresAllFields() {
-        assertTrue(store.enqueue("key-1", 1700000000000L, "VK", "Чат", "Иван", "Привет"));
+        long receivedAt = System.currentTimeMillis();
+        assertTrue(store.enqueue("key-1", 1700000000000L, receivedAt, "VK", "Чат", "Иван", "Привет"));
 
         EventStore.Event event = store.nextPending();
         assertEquals("key-1", event.key);
@@ -61,13 +62,14 @@ public final class EventStoreTest {
         assertEquals("Иван", event.sender);
         assertEquals("Привет", event.text);
         assertEquals(0, event.attempts);
+        assertEquals(receivedAt, event.receivedAt);
         assertEquals(1, store.pendingCount());
     }
 
     @Test
     public void duplicateKeyIsIgnored() {
-        assertTrue(store.enqueue("same", 1L, "VK", "Чат", "Иван", "первое"));
-        assertFalse(store.enqueue("same", 2L, "VK", "Чат", "Иван", "второе"));
+        assertTrue(store.enqueue("same", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "первое"));
+        assertFalse(store.enqueue("same", 2L, System.currentTimeMillis(), "VK", "Чат", "Иван", "второе"));
         assertEquals(1, store.pendingCount());
 
         EventStore.Event event = store.nextPending();
@@ -77,30 +79,30 @@ public final class EventStoreTest {
 
     @Test
     public void duplicateAfterSentIsNotResent() {
-        store.enqueue("same", 1L, "VK", "Чат", "Иван", "текст");
-        store.markSent("same");
-        assertFalse(store.enqueue("same", 2L, "VK", "Чат", "Иван", "текст"));
+        store.enqueue("same", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+        store.markSent("same", System.currentTimeMillis());
+        assertFalse(store.enqueue("same", 2L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст"));
         assertNull(store.nextPending());
         assertEquals(1, store.sentCount());
     }
 
     @Test
     public void nextPendingReturnsOldestEventFirst() {
-        store.enqueue("later", 300L, "VK", "Чат", "Иван", "3");
-        store.enqueue("earliest", 100L, "VK", "Чат", "Иван", "1");
-        store.enqueue("middle", 200L, "VK", "Чат", "Иван", "2");
+        store.enqueue("later", 300L, System.currentTimeMillis(), "VK", "Чат", "Иван", "3");
+        store.enqueue("earliest", 100L, System.currentTimeMillis(), "VK", "Чат", "Иван", "1");
+        store.enqueue("middle", 200L, System.currentTimeMillis(), "VK", "Чат", "Иван", "2");
 
         assertEquals("earliest", store.nextPending().key);
-        store.markSent("earliest");
+        store.markSent("earliest", System.currentTimeMillis());
         assertEquals("middle", store.nextPending().key);
-        store.markSent("middle");
+        store.markSent("middle", System.currentTimeMillis());
         assertEquals("later", store.nextPending().key);
     }
 
     @Test
     public void markSentMovesEventOutOfQueue() {
-        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
-        store.markSent("key");
+        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+        store.markSent("key", System.currentTimeMillis());
 
         assertNull(store.nextPending());
         assertEquals(0, store.pendingCount());
@@ -110,7 +112,7 @@ public final class EventStoreTest {
 
     @Test
     public void firstFailureKeepsEventPendingWithAttempts() {
-        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         store.markFailed("key");
 
         EventStore.Event event = store.nextPending();
@@ -122,7 +124,7 @@ public final class EventStoreTest {
 
     @Test
     public void secondFailureKeepsEventPendingWithTwoAttempts() {
-        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         store.markFailed("key");
         store.markFailed("key");
 
@@ -137,7 +139,7 @@ public final class EventStoreTest {
 
     @Test
     public void thirdFailureMarksEventFailed() {
-        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
@@ -149,7 +151,7 @@ public final class EventStoreTest {
 
     @Test
     public void repeatedFailureKeepsFailedStatus() {
-        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
@@ -161,7 +163,7 @@ public final class EventStoreTest {
 
     @Test
     public void failedEventIsNotRetried() {
-        store.enqueue("key", 1L, "VK", "Чат", "Иван", "текст");
+        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
@@ -170,9 +172,9 @@ public final class EventStoreTest {
 
     @Test
     public void recentKeysAreOrderedNewestFirstAndLimited() {
-        store.enqueue("old", 10L, "VK", "Чат", "Иван", "1");
-        store.enqueue("new", 30L, "VK", "Чат", "Иван", "3");
-        store.enqueue("mid", 20L, "VK", "Чат", "Иван", "2");
+        store.enqueue("old", 10L, System.currentTimeMillis(), "VK", "Чат", "Иван", "1");
+        store.enqueue("new", 30L, System.currentTimeMillis(), "VK", "Чат", "Иван", "3");
+        store.enqueue("mid", 20L, System.currentTimeMillis(), "VK", "Чат", "Иван", "2");
 
         List<String> all = store.recentKeys(10);
         assertEquals(3, all.size());
@@ -188,9 +190,10 @@ public final class EventStoreTest {
 
     @Test
     public void nullFieldsAreStoredAsNull() {
-        assertTrue(store.enqueue("key", 1L, null, null, null, null));
+        assertTrue(store.enqueue("key", 1L, System.currentTimeMillis(), null, null, null, null));
         EventStore.Event event = store.nextPending();
         assertEquals("key", event.key);
+        assertEquals(0, event.attempts);
         assertNull(event.source);
         assertNull(event.chat);
         assertNull(event.sender);
@@ -204,7 +207,7 @@ public final class EventStoreTest {
             text.append('ж');
         }
         String value = text + " 😀 \"кавычки\"\n";
-        store.enqueue("key", 1L, "VK", "Чат", "Иван", value);
+        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", value);
         assertEquals(value, store.nextPending().text);
     }
 
@@ -213,7 +216,7 @@ public final class EventStoreTest {
         int maxRows = maxRows();
         int extra = 5;
         for (int i = 0; i < maxRows + extra; i++) {
-            store.enqueue("k" + i, i, "VK", "Чат", "Иван", "m" + i);
+            store.enqueue("k" + i, i, System.currentTimeMillis(), "VK", "Чат", "Иван", "m" + i);
         }
 
         assertEquals(maxRows, store.pendingCount());
