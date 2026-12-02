@@ -217,6 +217,7 @@ public final class MainActivity extends Activity {
         findViewById(R.id.share).setOnClickListener(v -> shareLog());
         findViewById(R.id.update_app).setOnClickListener(v -> checkRelease(true));
         findViewById(R.id.restart).setOnClickListener(v -> restartService());
+        findViewById(R.id.stop).setOnClickListener(v -> stopService(new Intent(this, RelayService.class)));
         findViewById(R.id.battery).setOnClickListener(v -> openBatteryOptimization());
 
         RelayService.start(this);

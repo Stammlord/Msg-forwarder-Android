@@ -29,6 +29,7 @@
     <string name="share_log">Лог</string>
     <string name="refresh">Статус</string>
     <string name="restart">Перезапустить сервис</string>
+    <string name="stop">Остановить сервис</string>
     <string name="battery">Настройки батареи</string>
     <string name="battery_error">Не удалось открыть настройки батареи: %1$s</string>
     <string name="update_app">Обновить приложение</string>
