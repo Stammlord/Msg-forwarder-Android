@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
@@ -21,6 +22,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class MainActivity extends Activity {
     private SecretStore store;
@@ -380,17 +383,36 @@ public final class MainActivity extends Activity {
         refresh();
     }
 
-    /** Открывает системные настройки «Батарея → Без ограничений» для приложения. */
+    /**
+     * Открывает системный экран, где можно снять ограничения батареи для приложения.
+     * Набор экранов отличается по прошивкам, поэтому пробуем несколько вариантов по порядку.
+     */
     private void openBatteryOptimization() {
-        Intent intent = new Intent("android.settings.BATTERY_OPTIMIZATION_SETTINGS");
-        intent.setData(Uri.fromParts("package", getPackageName(), null));
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(intent);
-        } catch (Exception e) {
-            log.append("batterySettingsError " + LogStore.describe(e));
-            Toast.makeText(this, getString(R.string.battery_error, LogStore.describe(e)), Toast.LENGTH_LONG).show();
+        Uri packageUri = Uri.fromParts("package", getPackageName(), null);
+        List<Intent> candidates = new ArrayList<>();
+        PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+        if (power == null || !power.isIgnoringBatteryOptimizations(getPackageName())) {
+            candidates.add(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri));
         }
+        candidates.add(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        // Действие без публичной константы в Settings; используется на части прошивок.
+        candidates.add(new Intent("android.settings.BATTERY_OPTIMIZATION_SETTINGS"));
+        // На части прошивок отдельных экранов батареи нет — открываем карточку приложения.
+        candidates.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri));
+
+        String lastError = "нет подходящего экрана настроек";
+        for (Intent intent : candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(intent);
+                log.append("batterySettings " + intent.getAction());
+                return;
+            } catch (Exception e) {
+                lastError = intent.getAction() + ": " + LogStore.describe(e);
+            }
+        }
+        log.append("batterySettingsError " + lastError);
+        Toast.makeText(this, getString(R.string.battery_error, lastError), Toast.LENGTH_LONG).show();
     }
 
     private void shareLog() {

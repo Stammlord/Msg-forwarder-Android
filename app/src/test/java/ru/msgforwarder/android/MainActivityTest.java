@@ -13,6 +13,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
@@ -305,7 +306,7 @@ public final class MainActivityTest {
     }
 
     @Test
-    public void batteryButtonOpensBatteryOptimizationSettings() throws Exception {
+    public void batteryButtonAsksToExemptAppFromOptimization() {
         Button battery = activity.findViewById(R.id.battery);
         assertNotNull(battery);
         assertEquals(activity.getString(R.string.battery), battery.getText().toString());
@@ -314,8 +315,22 @@ public final class MainActivityTest {
 
         Intent started = shadowOf(activity).getNextStartedActivity();
         assertNotNull(started);
-        assertEquals("android.settings.BATTERY_OPTIMIZATION_SETTINGS", started.getAction());
+        assertEquals(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, started.getAction());
         assertEquals(Uri.fromParts("package", activity.getPackageName(), null), started.getData());
+        assertTrue((started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
+    }
+
+    @Test
+    public void batteryButtonOpensOptimizationListWhenAppAlreadyExempt() {
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        shadowOf(power).setIgnoringBatteryOptimizations(activity.getPackageName(), true);
+
+        activity.findViewById(R.id.battery).performClick();
+
+        Intent started = shadowOf(activity).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, started.getAction());
+        assertNull(started.getData());
         assertTrue((started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
     }
 
