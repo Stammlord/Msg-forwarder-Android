@@ -138,8 +138,39 @@ public final class EventStoreTest {
     }
 
     @Test
-    public void thirdFailureMarksEventFailed() {
+    public void thirdFailureKeepsEventPending() {
         store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+        store.markFailed("key");
+        store.markFailed("key");
+
+        EventStore.Event event = store.nextPending();
+        assertEquals("key", event.key);
+        assertEquals(3, event.attempts);
+        assertEquals(1, store.pendingCount());
+        assertEquals(0, store.failedCount());
+    }
+
+    @Test
+    public void fourthFailureKeepsEventPending() {
+        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+        store.markFailed("key");
+        store.markFailed("key");
+        store.markFailed("key");
+
+        EventStore.Event event = store.nextPending();
+        assertEquals("key", event.key);
+        assertEquals(4, event.attempts);
+        assertEquals(1, store.pendingCount());
+        assertEquals(0, store.failedCount());
+    }
+
+    @Test
+    public void fifthFailureMarksEventFailed() {
+        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+        store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
@@ -156,6 +187,8 @@ public final class EventStoreTest {
         store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
+        store.markFailed("key");
+        store.markFailed("key");
 
         assertNull(store.nextPending());
         assertEquals(1, store.failedCount());
@@ -164,6 +197,8 @@ public final class EventStoreTest {
     @Test
     public void failedEventIsNotRetried() {
         store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+        store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");

@@ -56,17 +56,36 @@ final class EventStore extends SQLiteOpenHelper {
         return true;
     }
 
+    private static long backoffMs(int attempts) {
+        if (attempts <= 0) return 0;
+        // 1m, 2m, 4m, 8m, max 15m
+        long ms = 60_000L << (attempts - 1);
+        return Math.min(ms, 15 * 60 * 1000L);
+    }
+
     Event nextPending() {
         SQLiteDatabase db = getReadableDatabase();
+        long now = System.currentTimeMillis();
+        // Берём кандидатов подходящих по backoff (attempts=0 или прошло достаточно времени с последней попытки)
+        // sent_at обновляется только при успехе, для неудач используем ts + backoff как эвристику следующего окна.
+        // Упрощённый подход: выбираем статус=0, сортируем по ts, в цикле пропускаем те, чей backoff не истёк.
         Cursor cursor = db.query(TABLE, new String[]{"event_key", "ts", "source", "chat", "sender", "text", "attempts", "received_at", "sent_at"},
-                "status=0", null, null, null, "ts ASC", "1");
+                "status=0", null, null, null, "ts ASC", "10");
         try {
-            if (!cursor.moveToFirst()) {
-                return null;
+            while (cursor.moveToNext()) {
+                int attempts = cursor.getInt(6);
+                long ts = cursor.getLong(1);
+                if (attempts > 0) {
+                    long nextAttemptAt = ts + backoffMs(attempts);
+                    if (now < nextAttemptAt) {
+                        continue; // ещё рано ретраить это событие
+                    }
+                }
+                return new Event(
+                        cursor.getString(0), ts, cursor.getLong(7), cursor.getString(2),
+                        cursor.getString(3), cursor.getString(4), cursor.getString(5), cursor.getLong(8), attempts);
             }
-            return new Event(
-                    cursor.getString(0), cursor.getLong(1), cursor.getLong(7), cursor.getString(2),
-                    cursor.getString(3), cursor.getString(4), cursor.getString(5), cursor.getLong(8), cursor.getInt(6));
+            return null;
         } finally {
             cursor.close();
         }
@@ -79,7 +98,7 @@ final class EventStore extends SQLiteOpenHelper {
 
     void markFailed(String key) {
         SQLiteDatabase db = getWritableDatabase();
-        db.execSQL("UPDATE " + TABLE + " SET attempts=attempts+1, status=CASE WHEN attempts>=2 THEN 2 ELSE 0 END "
+        db.execSQL("UPDATE " + TABLE + " SET attempts=attempts+1, status=CASE WHEN attempts+1>=5 THEN 2 ELSE 0 END "
                 + "WHERE event_key=?", new Object[]{key});
     }
 

@@ -30,6 +30,7 @@ public final class RelayService extends Service {
     private static final int NOTIFICATION_ID = 1;
     private static final long HEARTBEAT_MS = 5L * 60L * 1000L;
     private static final long PROBE_MS = 15L * 60L * 1000L;
+    private static final long WAKE_TIMEOUT_MS = 60_000L; // 60 сек на медленный DNS/TCP
     static final String ACTION_SENT = "ru.msgforwarder.android.SENT";
     static final String ACTION_FAILED = "ru.msgforwarder.android.FAILED";
     static final String EXTRA_KEY = "event_key";
@@ -127,11 +128,15 @@ public final class RelayService extends Service {
                 long now = System.currentTimeMillis();
                 if (now - lastHeartbeat >= HEARTBEAT_MS) {
                     lastHeartbeat = now;
+                    boolean listenerConnected = VkRelayListener.isConnected();
                     log.append("heartbeat uptime=" + ((now - startedAt) / 1000L)
                             + " sent=" + store.sentCount()
                             + " failed=" + store.failedCount()
                             + " pending=" + store.pendingCount()
-                            + " listener=" + (VkRelayListener.isConnected() ? 1 : 0));
+                            + " listener=" + (listenerConnected ? 1 : 0));
+                    if (!listenerConnected) {
+                        VkRelayListener.reconnect(RelayService.this);
+                    }
                 }
                 if (now - lastProbe >= PROBE_MS) {
                     lastProbe = now;
@@ -146,23 +151,24 @@ public final class RelayService extends Service {
                     wakeRequested = false;
                     continue;
                 }
+                long wakeStart = System.currentTimeMillis();
                 try {
-                    wakeLock.acquire(10000);
+                    wakeLock.acquire(WAKE_TIMEOUT_MS);
                     sender.send(event);
                     long sentAt = System.currentTimeMillis();
                     store.markSent(event.key, sentAt);
-                    log.append("sent key=" + shortKey(event.key) + " delay=" + formatDelay(sentAt - event.receivedAt) + " min");
+                    log.append("sent key=" + shortKey(event.key) + " delay=" + formatDelay(sentAt - event.receivedAt) + " min wake=" + (sentAt - wakeStart) + "ms");
                     notifyResult(ACTION_SENT, event.key);
                 } catch (Throwable t) {
                     store.markFailed(event.key);
-                    log.append("sendError " + LogStore.describe(t));
+                    log.append("sendError key=" + shortKey(event.key) + " attempt=" + (event.attempts + 1) + " " + LogStore.describe(t));
                     notifyResult(ACTION_FAILED, event.key);
                 } finally {
                     if (wakeLock.isHeld()) {
                         wakeLock.release();
                     }
                 }
-                sleep(150);
+                // sleep убран — бэкoff теперь в EventStore.nextPending()
             } catch (Throwable t) {
                 // Ошибка БД или цикла не должна убивать рабочий поток.
                 log.append("loopError " + LogStore.describe(t));
