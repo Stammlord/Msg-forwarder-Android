@@ -32,6 +32,7 @@ final class AppUpdater {
     // Редирект на любой другой хост (в том числе на http) отклоняется.
     private static final String[] ALLOWED_HOSTS = {
             "api.github.com",
+            "github.com",
             "objects.githubusercontent.com",
             "release-assets.githubusercontent.com"
     };
