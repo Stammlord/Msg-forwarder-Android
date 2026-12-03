@@ -53,9 +53,6 @@ public final class MainActivityTest {
         new LogStore(context).clear();
         ShadowToast.reset();
         setConnected(false);
-        AppUpdater.setReleaseSource(() -> new AppUpdater.Release(
-                6, "6", "0.2.4 — тест", "https://github.com/Stammlord/Msg-forwarder-Android/releases/tag/6",
-                "0000000000000000000000000000000000000000000000000000000000000000"));
 
         controller = Robolectric.buildActivity(MainActivity.class).setup();
         activity = controller.get();
@@ -64,7 +61,6 @@ public final class MainActivityTest {
     @After
     public void tearDown() {
         controller.pause().stop().destroy();
-        AppUpdater.setReleaseSource(null);
         prefs.edit().clear().commit();
         context.deleteDatabase(DB);
         new LogStore(context).clear();
@@ -303,6 +299,17 @@ public final class MainActivityTest {
         assertNotNull(inner);
         assertEquals(Intent.ACTION_SEND, inner.getAction());
         assertEquals(LogProvider.URI, inner.getParcelableExtra(Intent.EXTRA_STREAM));
+    }
+
+    @Test
+    public void updateButtonOpensReleasesPage() {
+        activity.findViewById(R.id.update_app).performClick();
+
+        Intent started = shadowOf(activity).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(Intent.ACTION_VIEW, started.getAction());
+        assertEquals(Uri.parse("https://github.com/Stammlord/Msg-forwarder-Android/releases"),
+                started.getData());
     }
 
     @Test

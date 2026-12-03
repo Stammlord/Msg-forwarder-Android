@@ -6,12 +6,4 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-
-    <!-- Обновление приложения: API релизов и CDN ассетов GitHub, только HTTPS. -->
-    <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="false">api.github.com</domain>
-        <domain includeSubdomains="false">github.com</domain>
-        <domain includeSubdomains="false">objects.githubusercontent.com</domain>
-        <domain includeSubdomains="false">release-assets.githubusercontent.com</domain>
-    </domain-config>
 </network-security-config>

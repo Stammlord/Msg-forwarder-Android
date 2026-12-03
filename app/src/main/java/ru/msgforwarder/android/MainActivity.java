@@ -9,13 +9,10 @@ import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
-import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -26,6 +23,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class MainActivity extends Activity {
+    private static final String RELEASES_URL =
+            "https://github.com/Stammlord/Msg-forwarder-Android/releases";
+
     private SecretStore store;
     private EventStore events;
     private LogStore log;
@@ -36,15 +36,11 @@ public final class MainActivity extends Activity {
     private TextView logTailView;
     private TextView deviceStatus;
     private TextView keyStatus;
-    private TextView updateStatus;
     private TextView versionCurrent;
-    private TextView versionLatest;
     private CheckBox encryptBox;
     private View keyLabel;
     private EditText keyField;
     private EditText deviceField;
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private volatile boolean updating;
     private boolean receiverRegistered;
     private final BroadcastReceiver resultReceiver = new BroadcastReceiver() {
         @Override
@@ -77,9 +73,7 @@ public final class MainActivity extends Activity {
         logTailView = findViewById(R.id.log_tail);
         deviceStatus = findViewById(R.id.device_status);
         keyStatus = findViewById(R.id.key_status);
-        updateStatus = findViewById(R.id.update_status);
         versionCurrent = findViewById(R.id.version_current);
-        versionLatest = findViewById(R.id.version_latest);
         showCurrentVersion();
 
         EditText server = findViewById(R.id.server);
@@ -215,7 +209,7 @@ public final class MainActivity extends Activity {
             refresh();
         });
         findViewById(R.id.share).setOnClickListener(v -> shareLog());
-        findViewById(R.id.update_app).setOnClickListener(v -> checkRelease(true));
+        findViewById(R.id.update_app).setOnClickListener(v -> openReleasesPage());
         findViewById(R.id.restart).setOnClickListener(v -> restartService());
         findViewById(R.id.stop).setOnClickListener(v -> stopService(new Intent(this, RelayService.class)));
         findViewById(R.id.battery).setOnClickListener(v -> openBatteryOptimization());
@@ -223,7 +217,6 @@ public final class MainActivity extends Activity {
         RelayService.start(this);
         VkRelayListener.reconnect(this);
         refresh();
-        checkRelease(false);
     }
 
     @Override
@@ -305,75 +298,13 @@ public final class MainActivity extends Activity {
         } catch (Exception e) {
             versionCurrent.setText(R.string.version_unknown);
         }
-        versionLatest.setText(R.string.version_checking);
     }
 
-    /** Проверка релиза на GitHub и обновление строки «На GitHub»; APK ставит пользователь. */
-    private void checkRelease(boolean manual) {
-        if (updating) {
-            return;
-        }
-        updating = true;
-        final Button button = findViewById(R.id.update_app);
-        if (manual) {
-            button.setEnabled(false);
-            updateStatus.setText(R.string.update_checking);
-            log.append("updateCheck start");
-        }
-        versionLatest.setText(R.string.version_checking);
-        final android.content.Context app = getApplicationContext();
-        new Thread(() -> {
-            String latestText;
-            String message;
-            String pageUrl = null;
-            try {
-                AppUpdater.Release release = AppUpdater.check();
-                int current = AppUpdater.currentVersion(app);
-                String releaseName = release.name == null || release.name.isEmpty()
-                        ? release.tag : release.name;
-                if (release.versionCode > current) {
-                    latestText = getString(R.string.version_latest_new, releaseName, release.tag);
-                    message = getString(R.string.update_ready, release.tag);
-                    pageUrl = release.pageUrl;
-                    log.append("updateAvailable version=" + release.versionCode
-                            + " current=" + current);
-                } else {
-                    latestText = getString(R.string.version_latest, releaseName, release.tag);
-                    message = getString(R.string.update_none, release.tag);
-                    if (manual) {
-                        log.append("updateCheck none remote=" + release.versionCode
-                                + " current=" + current);
-                    }
-                }
-            } catch (Exception e) {
-                latestText = getString(R.string.version_latest_error, LogStore.describe(e));
-                message = getString(R.string.update_error, LogStore.describe(e));
-                log.append("updateError " + LogStore.describe(e));
-            }
-            final String latest = latestText;
-            final String result = message;
-            final String url = pageUrl;
-            mainHandler.post(() -> {
-                updating = false;
-                button.setEnabled(true);
-                versionLatest.setText(latest);
-                updateStatus.setText(result);
-                if (manual && url != null) {
-                    openReleasePage(url);
-                }
-            });
-        }, "app-updater").start();
-    }
-
-    private void openReleasePage(String url) {
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+    /** Открывает страницу релизов GitHub; APK скачивает и устанавливает пользователь. */
+    private void openReleasesPage() {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(intent);
-        } catch (Exception e) {
-            updateStatus.setText(getString(R.string.update_error, LogStore.describe(e)));
-            log.append("updatePageError " + LogStore.describe(e));
-        }
+        startActivity(intent);
     }
 
     /** Принудительная остановка фонового сервиса и последующий запуск. */
