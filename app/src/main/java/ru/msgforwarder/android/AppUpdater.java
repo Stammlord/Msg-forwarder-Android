@@ -2,9 +2,12 @@ package ru.msgforwarder.android;
 
 import android.content.Context;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -29,6 +32,7 @@ final class AppUpdater {
     private static final int MAX_REDIRECTS = 3;
     private static final long MAX_APK_BYTES = 20L * 1024L * 1024L;
     private static final int TIMEOUT_MS = 20000;
+    private static final String APK_NAME = "update.apk";
     private static final String USER_AGENT = "Msg-forwarder-Android";
     private static final Pattern SHA256_PATTERN =
             Pattern.compile("SHA-?256[:\\s]+([0-9a-fA-F]{64})", Pattern.CASE_INSENSITIVE);
@@ -42,13 +46,16 @@ final class AppUpdater {
         final String tag;
         final String name;
         final String pageUrl;
+        final String apkUrl;
         final String sha256;
 
-        Release(int versionCode, String tag, String name, String pageUrl, String sha256) {
+        Release(int versionCode, String tag, String name, String pageUrl, String apkUrl,
+                String sha256) {
             this.versionCode = versionCode;
             this.tag = tag;
             this.name = name;
             this.pageUrl = pageUrl;
+            this.apkUrl = apkUrl;
             this.sha256 = sha256;
         }
     }
@@ -77,6 +84,7 @@ final class AppUpdater {
         int version = parseVersion(tag);
         String name = release.optString("name", tag);
         String pageUrl = release.optString("html_url", "");
+        String apkUrl = findApkUrl(release.optJSONArray("assets"));
         String sha256 = parseSha256(release.optString("body", ""));
         if (version <= 0) {
             throw new IllegalStateException("В релизе нет номера версии в tag_name");
@@ -84,15 +92,74 @@ final class AppUpdater {
         if (!pageUrl.startsWith("https://github.com/")) {
             throw new IllegalStateException("В релизе нет ссылки на страницу GitHub");
         }
+        if (apkUrl == null) {
+            throw new IllegalStateException("В релизе нет APK-ассета");
+        }
         if (sha256 == null) {
             throw new IllegalStateException("В описании релиза нет SHA-256 APK");
         }
-        return new Release(version, tag, name, pageUrl, sha256);
+        return new Release(version, tag, name, pageUrl, apkUrl, sha256);
     }
 
     static int currentVersion(Context context) throws Exception {
         return context.getPackageManager()
                 .getPackageInfo(context.getPackageName(), 0).versionCode;
+    }
+
+    static File apkFile(Context context) {
+        return new File(context.getFilesDir(), APK_NAME);
+    }
+
+    /** Скачивает APK, проверяет его контрольную сумму и записывает во внутреннюю память. */
+    static File download(Context context, Release release) throws Exception {
+        return saveApk(context, readUrl(release.apkUrl, "application/octet-stream"),
+                release.sha256);
+    }
+
+    /** Проверяет APK по сигнатуре ZIP и SHA-256, затем сохраняет его во внутренней памяти. */
+    static File saveApk(Context context, byte[] apk, String expectedSha256) throws Exception {
+        if (apk.length < 4 || apk[0] != 'P' || apk[1] != 'K') {
+            throw new IllegalStateException("Скачанный файл не похож на APK");
+        }
+        String actual = sha256(apk);
+        if (expectedSha256 == null || !actual.equalsIgnoreCase(expectedSha256)) {
+            throw new IllegalStateException("SHA-256 скачанного APK не совпал с релизом");
+        }
+        File target = apkFile(context);
+        File temporary = new File(context.getFilesDir(), APK_NAME + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(temporary, false)) {
+            out.write(apk);
+            out.flush();
+        }
+        if (!temporary.renameTo(target) && (!target.exists() || target.length() != apk.length)) {
+            throw new IllegalStateException("Не удалось сохранить APK обновления");
+        }
+        return target;
+    }
+
+    /** Ищет первый APK-ассет и его URL для скачивания. */
+    static String findApkUrl(JSONArray assets) {
+        if (assets == null) {
+            return null;
+        }
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            if (asset == null) {
+                continue;
+            }
+            String name = asset.optString("name", "");
+            if (!name.toLowerCase(Locale.US).endsWith(".apk")) {
+                continue;
+            }
+            String url = asset.optString("browser_download_url", "");
+            if (url.isEmpty()) {
+                url = asset.optString("url", "");
+            }
+            if (!url.isEmpty()) {
+                return url;
+            }
+        }
+        return null;
     }
 
     /** Номер версии из тега вида «2», «v2» или «2-notes». */

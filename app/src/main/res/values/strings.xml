@@ -33,6 +33,12 @@
     <string name="battery">Настройки батареи</string>
     <string name="battery_error">Не удалось открыть настройки батареи: %1$s</string>
     <string name="update_app">Обновить приложение</string>
+    <string name="update_install">Скачать и установить в приложении</string>
+    <string name="update_downloading">Скачивание APK…</string>
+    <string name="update_downloaded">APK скачан, открываю установщик</string>
+    <string name="update_installing">Открыт установщик Android</string>
+    <string name="update_need_permission">Разрешите установку из этого приложения и нажмите «Скачать и установить» снова</string>
+    <string name="update_no_release">Сначала проверьте обновление</string>
     <string name="version_installed">Установлено: %1$s (код %2$d)</string>
     <string name="version_unknown">Установлено: версия неизвестна</string>
     <string name="version_checking">На GitHub: проверка…</string>

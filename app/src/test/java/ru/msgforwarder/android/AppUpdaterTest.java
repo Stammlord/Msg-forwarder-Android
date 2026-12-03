@@ -1,17 +1,27 @@
 package ru.msgforwarder.android;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
+import android.app.Application;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
+import java.io.File;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
-/** Разбор ответа GitHub Releases и ограничение адресов обновления. */
+/** Разбор ответа GitHub Releases и проверка контрольной суммы APK. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
 public final class AppUpdaterTest {
@@ -34,6 +44,35 @@ public final class AppUpdaterTest {
     }
 
     @Test
+    public void findsApkAssetUrl() throws Exception {
+        JSONArray assets = new JSONArray()
+                .put(new JSONObject().put("name", "notes.txt")
+                        .put("browser_download_url", "https://github.com/notes.txt"))
+                .put(new JSONObject().put("name", "app-v2.apk")
+                        .put("browser_download_url", "https://github.com/app-v2.apk"));
+
+        assertEquals("https://github.com/app-v2.apk", AppUpdater.findApkUrl(assets));
+    }
+
+    @Test
+    public void fallsBackToApiAssetUrl() throws Exception {
+        JSONArray assets = new JSONArray()
+                .put(new JSONObject().put("name", "app.apk")
+                        .put("url", "https://api.github.com/repos/x/y/releases/assets/1"));
+
+        assertEquals("https://api.github.com/repos/x/y/releases/assets/1",
+                AppUpdater.findApkUrl(assets));
+    }
+
+    @Test
+    public void noApkAssetReturnsNull() throws Exception {
+        JSONArray assets = new JSONArray()
+                .put(new JSONObject().put("name", "checksums.txt"));
+        assertNull(AppUpdater.findApkUrl(assets));
+        assertNull(AppUpdater.findApkUrl(null));
+    }
+
+    @Test
     public void parsesSha256FromReleaseBody() {
         assertEquals(HASH, AppUpdater.parseSha256("APK SHA256: " + HASH));
         assertEquals(HASH, AppUpdater.parseSha256("sha-256\n" + HASH.toUpperCase()));
@@ -44,6 +83,56 @@ public final class AppUpdaterTest {
     @Test
     public void computesSha256() throws Exception {
         assertEquals(HASH, AppUpdater.sha256("abc".getBytes("UTF-8")));
+    }
+
+    @Test
+    public void savesApkWhenHashMatches() throws Exception {
+        Application context = RuntimeEnvironment.getApplication();
+        File apk = AppUpdater.apkFile(context);
+        byte[] bytes = ("PK\u0003\u0004payload").getBytes(StandardCharsets.UTF_8);
+        try {
+            File saved = AppUpdater.saveApk(context, bytes, AppUpdater.sha256(bytes));
+
+            assertEquals(apk, saved);
+            assertTrue(apk.exists());
+            assertEquals(new String(bytes, StandardCharsets.UTF_8),
+                    new String(Files.readAllBytes(apk.toPath()), StandardCharsets.UTF_8));
+        } finally {
+            apk.delete();
+            new File(context.getFilesDir(), "update.apk.tmp").delete();
+        }
+    }
+
+    @Test
+    public void rejectsApkWithWrongHash() throws Exception {
+        Application context = RuntimeEnvironment.getApplication();
+        File apk = AppUpdater.apkFile(context);
+        byte[] bytes = ("PK\u0003\u0004payload").getBytes(StandardCharsets.UTF_8);
+        apk.delete();
+        try {
+            assertThrows(IllegalStateException.class,
+                    () -> AppUpdater.saveApk(context, bytes, HASH));
+            assertFalse(apk.exists());
+        } finally {
+            apk.delete();
+            new File(context.getFilesDir(), "update.apk.tmp").delete();
+        }
+    }
+
+    @Test
+    public void rejectsApkWithoutZipSignature() throws Exception {
+        Application context = RuntimeEnvironment.getApplication();
+        File apk = AppUpdater.apkFile(context);
+        byte[] bytes = "not an apk".getBytes(StandardCharsets.UTF_8);
+        apk.delete();
+        try {
+            assertThrows(IllegalStateException.class,
+                    () -> AppUpdater.saveApk(context, bytes, AppUpdater.sha256(bytes)));
+            assertFalse(apk.exists());
+        } finally {
+            apk.delete();
+            new File(context.getFilesDir(), "update.apk.tmp").delete();
+        }
     }
 
     @Test

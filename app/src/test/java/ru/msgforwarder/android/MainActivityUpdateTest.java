@@ -37,6 +37,7 @@ public final class MainActivityUpdateTest {
     public void setUp() {
         AppUpdater.setReleaseSource(() -> new AppUpdater.Release(
                 6, "6", "0.2.4 — тест", "https://github.com/Stammlord/Msg-forwarder-Android/releases/tag/6",
+                "https://github.com/Stammlord/Msg-forwarder-Android/releases/download/6/app-debug.apk",
                 "0000000000000000000000000000000000000000000000000000000000000000"));
         controller = Robolectric.buildActivity(MainActivity.class).setup();
         activity = controller.get();
@@ -101,5 +102,12 @@ public final class MainActivityUpdateTest {
     public void updateButtonIsEnabledByDefault() {
         View button = activity.findViewById(R.id.update_app);
         assertTrue(button.isEnabled());
+    }
+
+    @Test
+    public void installButtonStartsDisabled() {
+        View button = activity.findViewById(R.id.update_install);
+        assertNotNull(button);
+        assertTrue(!button.isEnabled());
     }
 }

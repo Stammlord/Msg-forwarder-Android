@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,6 +22,7 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,12 +41,15 @@ public final class MainActivity extends Activity {
     private TextView updateStatus;
     private TextView versionCurrent;
     private TextView versionLatest;
+    private Button updateInstall;
     private CheckBox encryptBox;
     private View keyLabel;
     private EditText keyField;
     private EditText deviceField;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private volatile boolean updating;
+    private volatile boolean installing;
+    private AppUpdater.Release pendingRelease;
     private boolean receiverRegistered;
     private final BroadcastReceiver resultReceiver = new BroadcastReceiver() {
         @Override
@@ -80,6 +85,8 @@ public final class MainActivity extends Activity {
         updateStatus = findViewById(R.id.update_status);
         versionCurrent = findViewById(R.id.version_current);
         versionLatest = findViewById(R.id.version_latest);
+        updateInstall = findViewById(R.id.update_install);
+        updateInstall.setEnabled(false);
         showCurrentVersion();
 
         EditText server = findViewById(R.id.server);
@@ -216,6 +223,7 @@ public final class MainActivity extends Activity {
         });
         findViewById(R.id.share).setOnClickListener(v -> shareLog());
         findViewById(R.id.update_app).setOnClickListener(v -> checkRelease(true));
+        updateInstall.setOnClickListener(v -> installUpdate());
         findViewById(R.id.restart).setOnClickListener(v -> restartService());
         findViewById(R.id.stop).setOnClickListener(v -> stopService(new Intent(this, RelayService.class)));
         findViewById(R.id.battery).setOnClickListener(v -> openBatteryOptimization());
@@ -308,7 +316,7 @@ public final class MainActivity extends Activity {
         versionLatest.setText(R.string.version_checking);
     }
 
-    /** Проверка релиза на GitHub и обновление строки «На GitHub»; APK ставит пользователь. */
+    /** Проверка релиза на GitHub и обновление строк «Установлено»/«На GitHub». */
     private void checkRelease(boolean manual) {
         if (updating) {
             return;
@@ -326,11 +334,13 @@ public final class MainActivity extends Activity {
             String latestText;
             String message;
             String pageUrl = null;
+            AppUpdater.Release available = null;
             try {
                 AppUpdater.Release release = AppUpdater.check();
                 int current = AppUpdater.currentVersion(app);
                 String releaseName = release.name == null || release.name.isEmpty()
                         ? release.tag : release.name;
+                available = release.versionCode >= current ? release : null;
                 if (release.versionCode > current) {
                     latestText = getString(R.string.version_latest_new, releaseName, release.tag);
                     message = getString(R.string.update_ready, release.tag);
@@ -353,16 +363,87 @@ public final class MainActivity extends Activity {
             final String latest = latestText;
             final String result = message;
             final String url = pageUrl;
+            final AppUpdater.Release ready = available;
             mainHandler.post(() -> {
                 updating = false;
                 button.setEnabled(true);
                 versionLatest.setText(latest);
                 updateStatus.setText(result);
+                pendingRelease = ready;
+                updateInstall.setEnabled(ready != null && !installing);
                 if (manual && url != null) {
                     openReleasePage(url);
                 }
             });
         }, "app-updater").start();
+    }
+
+    /** Скачивает APK последнего релиза и открывает системный установщик. */
+    private void installUpdate() {
+        if (installing || updating) {
+            return;
+        }
+        final AppUpdater.Release release = pendingRelease;
+        if (release == null) {
+            updateStatus.setText(R.string.update_no_release);
+            log.append("updateInstall noRelease");
+            checkRelease(true);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !getPackageManager().canRequestPackageInstalls()) {
+            log.append("updateInstall needInstallPermission");
+            Toast.makeText(this, R.string.update_need_permission, Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                updateStatus.setText(getString(R.string.update_error, LogStore.describe(e)));
+                log.append("updateSettingsError " + LogStore.describe(e));
+            }
+            return;
+        }
+        installing = true;
+        updateInstall.setEnabled(false);
+        findViewById(R.id.update_app).setEnabled(false);
+        updateStatus.setText(R.string.update_downloading);
+        log.append("updateInstall start version=" + release.versionCode);
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            try {
+                File apk = AppUpdater.download(app, release);
+                log.append("updateInstall downloaded bytes=" + apk.length());
+                mainHandler.post(() -> {
+                    installing = false;
+                    updateStatus.setText(R.string.update_downloaded);
+                    updateInstall.setEnabled(true);
+                    findViewById(R.id.update_app).setEnabled(true);
+                    installApk();
+                });
+            } catch (Exception e) {
+                log.append("updateInstallError " + LogStore.describe(e));
+                mainHandler.post(() -> {
+                    installing = false;
+                    updateStatus.setText(getString(R.string.update_error, LogStore.describe(e)));
+                    updateInstall.setEnabled(true);
+                    findViewById(R.id.update_app).setEnabled(true);
+                });
+            }
+        }, "app-updater-download").start();
+    }
+
+    private void installApk() {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(ApkProvider.URI, "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+            updateStatus.setText(R.string.update_installing);
+            log.append("updateInstall installerOpened");
+        } catch (Exception e) {
+            updateStatus.setText(getString(R.string.update_error, LogStore.describe(e)));
+            log.append("updateInstallError " + LogStore.describe(e));
+        }
     }
 
     private void openReleasePage(String url) {
