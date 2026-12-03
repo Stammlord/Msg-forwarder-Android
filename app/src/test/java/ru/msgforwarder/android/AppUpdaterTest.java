@@ -2,11 +2,13 @@ package ru.msgforwarder.android;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
+import android.content.pm.Signature;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -20,6 +22,9 @@ import java.io.File;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 /** Разбор ответа GitHub Releases и проверка контрольной суммы APK. */
 @RunWith(RobolectricTestRunner.class)
@@ -151,5 +156,55 @@ public final class AppUpdaterTest {
                 () -> AppUpdater.assertAllowedUrl(new URL("https://user@api.github.com/releases")));
         assertThrows(IllegalStateException.class,
                 () -> AppUpdater.assertAllowedUrl(new URL("https://api.github.com.evil.test/a")));
+    }
+
+    @Test
+    public void signatureDigestsAreSortedHex() throws Exception {
+        Signature first = new Signature(new byte[]{1, 2, 3});
+        Signature second = new Signature(new byte[]{4, 5, 6});
+
+        List<String> digests = AppUpdater.signatureDigests(new Signature[]{second, first});
+
+        assertEquals(2, digests.size());
+        for (String digest : digests) {
+            assertEquals(64, digest.length());
+            assertEquals(digest.toLowerCase(java.util.Locale.US), digest);
+        }
+        assertTrue(digests.get(0).compareTo(digests.get(1)) < 0);
+        assertEquals(digests, AppUpdater.signatureDigests(new Signature[]{first, second}));
+    }
+
+    @Test
+    public void compareInstallRejectsVersionDowngrade() {
+        String problem = AppUpdater.compareInstall(10, Arrays.asList("aa"), 9, Arrays.asList("aa"));
+        assertNotNull(problem);
+        assertTrue(problem.contains("10"));
+        assertTrue(problem.contains("9"));
+    }
+
+    @Test
+    public void compareInstallRejectsDifferentSignature() {
+        String problem = AppUpdater.compareInstall(9, Arrays.asList("aa"), 9, Arrays.asList("bb"));
+        assertNotNull(problem);
+        assertTrue(problem.contains("другим ключом"));
+    }
+
+    @Test
+    public void compareInstallAcceptsSameVersionAndSignature() {
+        assertNull(AppUpdater.compareInstall(9, Arrays.asList("aa"), 9, Arrays.asList("aa")));
+        assertNull(AppUpdater.compareInstall(8, Arrays.asList("aa"), 9, Arrays.asList("aa")));
+    }
+
+    @Test
+    public void compareInstallSkipsUnknownSignatures() {
+        assertNull(AppUpdater.compareInstall(9, Collections.emptyList(), 9, Arrays.asList("bb")));
+        assertNull(AppUpdater.compareInstall(9, Arrays.asList("aa"), 9, Collections.emptyList()));
+    }
+
+    @Test
+    public void installProblemIgnoresUnreadableApk() {
+        Application context = RuntimeEnvironment.getApplication();
+        File missing = new File(context.getFilesDir(), "missing-update.apk");
+        assertNull(AppUpdater.installProblem(context, missing));
     }
 }

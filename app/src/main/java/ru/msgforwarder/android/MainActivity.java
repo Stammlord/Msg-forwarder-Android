@@ -413,6 +413,17 @@ public final class MainActivity extends Activity {
             try {
                 File apk = AppUpdater.download(app, release);
                 log.append("updateInstall downloaded bytes=" + apk.length());
+                final String problem = AppUpdater.installProblem(app, apk);
+                if (problem != null) {
+                    log.append("updateInstall blocked: " + problem);
+                    mainHandler.post(() -> {
+                        installing = false;
+                        updateStatus.setText(getString(R.string.update_install_blocked, problem));
+                        updateInstall.setEnabled(true);
+                        findViewById(R.id.update_app).setEnabled(true);
+                    });
+                    return;
+                }
                 mainHandler.post(() -> {
                     installing = false;
                     updateStatus.setText(R.string.update_downloaded);

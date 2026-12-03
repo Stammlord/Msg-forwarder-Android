@@ -1,6 +1,9 @@
 package ru.msgforwarder.android;
 
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -13,6 +16,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -135,6 +141,56 @@ final class AppUpdater {
             throw new IllegalStateException("Не удалось сохранить APK обновления");
         }
         return target;
+    }
+
+    /**
+     * Проверяет, можно ли установить скачанный APK поверх текущего приложения.
+     * Возвращает текст проблемы или {@code null}, если установка совместима либо проверить не удалось.
+     */
+    static String installProblem(Context context, File apk) {
+        try {
+            PackageManager manager = context.getPackageManager();
+            PackageInfo archive = manager.getPackageArchiveInfo(apk.getAbsolutePath(),
+                    PackageManager.GET_SIGNING_CERTIFICATES);
+            if (archive == null || archive.signingInfo == null) {
+                return null;
+            }
+            PackageInfo installed = manager.getPackageInfo(context.getPackageName(),
+                    PackageManager.GET_SIGNING_CERTIFICATES);
+            List<String> installedSigs = installed.signingInfo == null
+                    ? Collections.emptyList()
+                    : signatureDigests(installed.signingInfo.getApkContentsSigners());
+            return compareInstall(installed.versionCode, installedSigs,
+                    archive.versionCode, signatureDigests(archive.signingInfo.getApkContentsSigners()));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Сравнивает установленную версию со скачанной: код версии и сертификаты подписи. */
+    static String compareInstall(int installedCode, List<String> installedSigs,
+            int apkCode, List<String> apkSigs) {
+        if (apkCode < installedCode) {
+            return "установлена версия с кодом " + installedCode + ", а в APK — " + apkCode
+                    + "; удалите приложение и установите APK заново";
+        }
+        if (!installedSigs.isEmpty() && !apkSigs.isEmpty() && !apkSigs.equals(installedSigs)) {
+            return "APK подписан другим ключом, чем установленное приложение;"
+                    + " удалите приложение и установите APK заново";
+        }
+        return null;
+    }
+
+    /** SHA-256 каждого сертификата подписи, отсортированные для стабильного сравнения. */
+    static List<String> signatureDigests(Signature[] signatures) throws Exception {
+        List<String> digests = new ArrayList<>();
+        if (signatures != null) {
+            for (Signature signature : signatures) {
+                digests.add(sha256(signature.toByteArray()));
+            }
+        }
+        Collections.sort(digests);
+        return digests;
     }
 
     /** Ищет первый APK-ассет и его URL для скачивания. */
