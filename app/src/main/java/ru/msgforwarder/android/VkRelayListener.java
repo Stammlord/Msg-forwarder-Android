@@ -19,6 +19,7 @@ import java.security.MessageDigest;
 /** Принимает уведомления VK Messenger и кладёт сообщения в персистентную очередь. */
 public final class VkRelayListener extends NotificationListenerService {
     private static final String VK_MESSENGER = "com.vk.im";
+    private static final String MESSAGE_CHANNEL = "private_messages_ver2";
     private static final int MAX_TEXT = 2048;
     private static final int MAX_MESSAGES = 20;
 
@@ -137,6 +138,13 @@ public final class VkRelayListener extends NotificationListenerService {
 
         int added = 0;
         Parcelable[] raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        // Канал сообщений VK Messenger — private_messages_ver2. Уведомления других каналов
+        // без MessagingStyle (звонки, служебные) не пересылаем; сообщения из бесед могут
+        // приходить на другом канале, но с массивом android.messages.
+        String channelId = notification.getChannelId();
+        if (raw == null && channelId != null && !MESSAGE_CHANNEL.equals(channelId)) {
+            return;
+        }
         if (raw != null) {
             // Массив растёт от старых сообщений к новым: при переполнении берём последние.
             int start = Math.max(0, raw.length - MAX_MESSAGES);
@@ -169,7 +177,9 @@ public final class VkRelayListener extends NotificationListenerService {
                     added++;
                 }
             }
-        } else {
+        }
+        if (added == 0) {
+            // Массив был, но текста в нём нет (фото/стикер) — берём EXTRA_TEXT как есть.
             CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
             if (text != null && text.length() > 0) {
                 if (enqueue(sbn.getPostTime(), chat, chat, text.toString())) {

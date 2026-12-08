@@ -255,8 +255,43 @@ public final class VkRelayListenerTest {
         assertEquals(expected, events.recentKeys(1).get(0));
     }
 
+    @Test
+    public void plainTextOnForeignChannelIsIgnored() {
+        post(VK, extras("Чат", "Привет"), 1000L, "other_channel");
+        assertEquals(0, events.pendingCount());
+    }
+
+    @Test
+    public void messagingStyleOnForeignChannelIsAccepted() {
+        post(VK, extrasWithMessages("Чат", message("hi", "Иван", 5L)), 5L, "other_channel");
+        assertEquals(1, events.pendingCount());
+    }
+
+    @Test
+    public void extraTextIsUsedWhenMessagesHaveNoText() {
+        Bundle extras = extras("Чат", "фото");
+        extras.putParcelableArray(Notification.EXTRA_MESSAGES,
+                new Bundle[]{message(null, "Иван", 5L)});
+        post(VK, extras, 777L);
+
+        EventStore.Event event = events.nextPending();
+        assertEquals("фото", event.text);
+        assertEquals(777L, event.ts);
+    }
+
     private void post(String pkg, Bundle extras, long postTime) {
-        Notification notification = new Notification();
+        post(pkg, extras, postTime, null);
+    }
+
+    private void post(String pkg, Bundle extras, long postTime, String channel) {
+        Notification notification;
+        if (channel == null) {
+            notification = new Notification();
+        } else {
+            notification = new Notification.Builder(context, channel)
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .build();
+        }
         notification.extras = extras;
         StatusBarNotification sbn = new StatusBarNotification(pkg, pkg, 1, null, 1000, 1000, 0,
                 notification, Process.myUserHandle(), postTime);

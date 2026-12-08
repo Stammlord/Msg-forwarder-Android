@@ -35,6 +35,7 @@ public final class MainActivityUpdateTest {
 
     @Before
     public void setUp() {
+        MainActivity.setRefreshExecutor(Runnable::run);
         AppUpdater.setReleaseSource(() -> new AppUpdater.Release(
                 6, "6", "0.2.4 — тест", "https://github.com/Stammlord/Msg-forwarder-Android/releases/tag/6",
                 "https://github.com/Stammlord/Msg-forwarder-Android/releases/download/6/app-debug.apk",
@@ -47,6 +48,7 @@ public final class MainActivityUpdateTest {
     public void tearDown() {
         controller.pause().stop().destroy();
         AppUpdater.setReleaseSource(null);
+        MainActivity.setRefreshExecutor(null);
     }
 
     @Test

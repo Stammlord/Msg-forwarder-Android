@@ -1,6 +1,8 @@
 package ru.msgforwarder.android;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -53,6 +55,7 @@ public final class MainActivityTest {
         new LogStore(context).clear();
         ShadowToast.reset();
         setConnected(false);
+        MainActivity.setRefreshExecutor(Runnable::run);
         AppUpdater.setReleaseSource(() -> new AppUpdater.Release(
                 6, "6", "0.2.4 — тест", "https://github.com/Stammlord/Msg-forwarder-Android/releases/tag/6",
                 "https://github.com/Stammlord/Msg-forwarder-Android/releases/download/6/app-debug.apk",
@@ -66,6 +69,7 @@ public final class MainActivityTest {
     public void tearDown() {
         controller.pause().stop().destroy();
         AppUpdater.setReleaseSource(null);
+        MainActivity.setRefreshExecutor(null);
         prefs.edit().clear().commit();
         context.deleteDatabase(DB);
         new LogStore(context).clear();
@@ -333,6 +337,19 @@ public final class MainActivityTest {
         assertEquals(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, started.getAction());
         assertNull(started.getData());
         assertTrue((started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
+    }
+
+    @Test
+    public void stopButtonPausesUntilManualRestart() {
+        activity.findViewById(R.id.stop).performClick();
+
+        assertFalse(RelayService.isEnabled(context));
+        assertEquals(activity.getString(R.string.status_stopped), text(R.id.status));
+
+        activity.findViewById(R.id.restart).performClick();
+
+        assertTrue(RelayService.isEnabled(context));
+        assertNotEquals(activity.getString(R.string.status_stopped), text(R.id.status));
     }
 
     private EditText editText(int id) {

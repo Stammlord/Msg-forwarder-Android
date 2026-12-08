@@ -103,6 +103,14 @@ public final class SecretStoreTest {
     }
 
     @Test
+    public void packsIvLengthWithCiphertext() {
+        byte[] packed = SecretStore.pack(new byte[16], new byte[]{1, 2, 3});
+        assertEquals(2 + 16 + 3, packed.length);
+        assertEquals(2, packed[0]);
+        assertEquals(16, packed[1]);
+    }
+
+    @Test
     public void readResetsPreviousError() {
         prefs.edit().putString("enc_key", Base64.encodeToString(new byte[4], Base64.NO_WRAP)).commit();
         store.getSecret("key", "fallback");

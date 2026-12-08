@@ -34,6 +34,8 @@ public final class RelayService extends Service {
     static final String ACTION_SENT = "ru.msgforwarder.android.SENT";
     static final String ACTION_FAILED = "ru.msgforwarder.android.FAILED";
     static final String EXTRA_KEY = "event_key";
+    static final String PREFS = "relay";
+    static final String KEY_ENABLED = "relay_enabled";
 
     private static volatile boolean wakeRequested;
 
@@ -48,7 +50,31 @@ public final class RelayService extends Service {
     private long lastProbe;
     private volatile boolean probing;
 
+    /** Включён ли мост; «Остановить сервис» ставит false до ручного перезапуска. */
+    static boolean isEnabled(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ENABLED, true);
+    }
+
+    static void setEnabled(Context context, boolean enabled) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_ENABLED, enabled).commit();
+    }
+
+    /** Запуск с учётом паузы: используется boot, heartbeat, слушателем и при старте. */
     static void start(Context context) {
+        if (!isEnabled(context)) {
+            return;
+        }
+        startNow(context);
+    }
+
+    /** Принудительный запуск по явному действию пользователя (тест/перезапуск). */
+    static void startForced(Context context) {
+        startNow(context);
+    }
+
+    private static void startNow(Context context) {
         Intent intent = new Intent(context, RelayService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(intent);
@@ -61,6 +87,12 @@ public final class RelayService extends Service {
     static void wake(Context context) {
         wakeRequested = true;
         start(context);
+    }
+
+    /** Тестовая отправка: работает и при нажатой паузе. */
+    static void wakeForced(Context context) {
+        wakeRequested = true;
+        startForced(context);
     }
 
     private void notifyResult(String action, String key) {

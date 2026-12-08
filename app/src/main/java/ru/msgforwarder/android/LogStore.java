@@ -22,7 +22,9 @@ final class LogStore {
     private static final long MAX_BYTES = 1024L * 1024L;
 
     private final Context context;
-    private final Object lock = new Object();
+    // Общий lock на процесс: экземпляров LogStore несколько (сервис, слушатель, UI),
+    // и ротация файла должна быть согласованной.
+    private static final Object lock = new Object();
 
     LogStore(Context context) {
         this.context = context.getApplicationContext();

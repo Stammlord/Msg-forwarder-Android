@@ -14,4 +14,13 @@
         <domain includeSubdomains="false">objects.githubusercontent.com</domain>
         <domain includeSubdomains="false">release-assets.githubusercontent.com</domain>
     </domain-config>
+
+    <!-- Хосты, к которым приложение ходит по HTTPS (документация).
+         NetworkSecurityConfig не является allowlist: он задаёт только доверенные
+         корни и запрет cleartext, а ограничение хостов реализовано в коде
+         (BarkSender/AppUpdater). Свой Bark-сервер работает через base-config. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">api.telegram.org</domain>
+        <domain includeSubdomains="false">api.day.app</domain>
+    </domain-config>
 </network-security-config>

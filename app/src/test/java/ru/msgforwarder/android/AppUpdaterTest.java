@@ -60,13 +60,12 @@ public final class AppUpdaterTest {
     }
 
     @Test
-    public void fallsBackToApiAssetUrl() throws Exception {
+    public void apkAssetWithoutDownloadUrlIsSkipped() throws Exception {
         JSONArray assets = new JSONArray()
                 .put(new JSONObject().put("name", "app.apk")
                         .put("url", "https://api.github.com/repos/x/y/releases/assets/1"));
 
-        assertEquals("https://api.github.com/repos/x/y/releases/assets/1",
-                AppUpdater.findApkUrl(assets));
+        assertNull(AppUpdater.findApkUrl(assets));
     }
 
     @Test

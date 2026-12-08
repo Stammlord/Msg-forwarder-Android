@@ -26,6 +26,8 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private SecretStore store;
@@ -47,6 +49,12 @@ public final class MainActivity extends Activity {
     private EditText keyField;
     private EditText deviceField;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    /** Чтение очереди и лога вынесено с главного потока; в тестах подменяется на прямой запуск. */
+    private static volatile Executor refreshExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "ui-refresh");
+        thread.setDaemon(true);
+        return thread;
+    });
     private volatile boolean updating;
     private volatile boolean installing;
     private AppUpdater.Release pendingRelease;
@@ -208,7 +216,7 @@ public final class MainActivity extends Activity {
         findViewById(R.id.test).setOnClickListener(v -> {
             long now = System.currentTimeMillis();
             events.enqueue("test-" + now, now, System.currentTimeMillis(), "VK", "Тест", "", "Проверка VK → Bark");
-            RelayService.wake(this);
+            RelayService.wakeForced(this);
             refresh();
             Toast.makeText(this, R.string.test_queued, Toast.LENGTH_SHORT).show();
         });
@@ -225,7 +233,12 @@ public final class MainActivity extends Activity {
         findViewById(R.id.update_app).setOnClickListener(v -> checkRelease(true));
         updateInstall.setOnClickListener(v -> installUpdate());
         findViewById(R.id.restart).setOnClickListener(v -> restartService());
-        findViewById(R.id.stop).setOnClickListener(v -> stopService(new Intent(this, RelayService.class)));
+        findViewById(R.id.stop).setOnClickListener(v -> {
+            RelayService.setEnabled(this, false);
+            stopService(new Intent(this, RelayService.class));
+            log.append("service=paused");
+            refresh();
+        });
         findViewById(R.id.battery).setOnClickListener(v -> openBatteryOptimization());
 
         RelayService.start(this);
@@ -282,19 +295,46 @@ public final class MainActivity extends Activity {
         keyStatus.setText(store.hasSecret("bark_key") ? R.string.installed : R.string.not_installed);
     }
 
+    /** Подмена исполнителя чтения БД/лога в тестах: прямой запуск вместо фонового потока. */
+    static void setRefreshExecutor(Executor executor) {
+        refreshExecutor = executor != null ? executor : Executors.newSingleThreadExecutor(r -> {
+            Thread thread = new Thread(r, "ui-refresh");
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
     private void refresh() {
-        if (!listenerEnabled()) {
+        if (!RelayService.isEnabled(this)) {
+            statusView.setText(R.string.status_stopped);
+        } else if (!listenerEnabled()) {
             statusView.setText(R.string.status_disabled);
         } else if (!VkRelayListener.isConnected()) {
             statusView.setText(R.string.status_not_connected);
         } else {
             statusView.setText(R.string.status_enabled);
         }
-        queueView.setText(getString(R.string.queue, events.pendingCount()));
-        sentView.setText(getString(R.string.sent, events.sentCount()));
-        failedView.setText(getString(R.string.failed, events.failedCount()));
-        String tail = log.tail(3);
-        logTailView.setText(tail.isEmpty() ? "—" : tail);
+        final Executor executor = refreshExecutor;
+        executor.execute(() -> {
+            final int pending = events.pendingCount();
+            final int sent = events.sentCount();
+            final int failed = events.failedCount();
+            final String tail = log.tail(3);
+            Runnable apply = () -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                queueView.setText(getString(R.string.queue, pending));
+                sentView.setText(getString(R.string.sent, sent));
+                failedView.setText(getString(R.string.failed, failed));
+                logTailView.setText(tail.isEmpty() ? "—" : tail);
+            };
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                apply.run();
+            } else {
+                mainHandler.post(apply);
+            }
+        });
     }
 
     private boolean listenerEnabled() {
@@ -470,6 +510,7 @@ public final class MainActivity extends Activity {
 
     /** Принудительная остановка фонового сервиса и последующий запуск. */
     private void restartService() {
+        RelayService.setEnabled(this, true);
         stopService(new Intent(this, RelayService.class));
         RelayService.start(this);
         log.append("service=restartRequested");

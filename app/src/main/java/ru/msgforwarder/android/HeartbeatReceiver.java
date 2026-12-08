@@ -8,6 +8,12 @@ import android.content.Intent;
 public final class HeartbeatReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        context.startService(new Intent(context, RelayService.class));
+        try {
+            // Учитывает паузу «Остановить сервис» и сам выбирает startForegroundService.
+            RelayService.start(context);
+        } catch (Throwable t) {
+            // На части прошивок фоновый старт сервиса может быть запрещён — heartbeat не должен падать.
+            new LogStore(context).append("heartbeatStartError " + LogStore.describe(t));
+        }
     }
 }

@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
+import android.database.sqlite.SQLiteDatabase;
 
 import org.junit.After;
 import org.junit.Before;
@@ -15,6 +16,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.util.List;
 
@@ -111,10 +113,13 @@ public final class EventStoreTest {
     }
 
     @Test
-    public void firstFailureKeepsEventPendingWithAttempts() {
-        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+    public void firstFailureDelaysRetry() {
+        store.enqueue("key", System.currentTimeMillis(), System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         store.markFailed("key");
 
+        assertNull(store.nextPending()); // бэкофф 1 минута ещё не истёк
+
+        makeRetryDue("key");
         EventStore.Event event = store.nextPending();
         assertEquals("key", event.key);
         assertEquals(1, event.attempts);
@@ -123,13 +128,24 @@ public final class EventStoreTest {
     }
 
     @Test
-    public void secondFailureKeepsEventPendingWithTwoAttempts() {
+    public void oldQueuedMessageStillWaitsAfterFailure() {
+        // Регресс: бэкофф раньше считался от ts сообщения, и старая запись
+        // сжигала все попытки подряд без ожидания.
         store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+        store.markFailed("key");
+
+        assertNull(store.nextPending());
+    }
+
+    @Test
+    public void secondFailureKeepsEventPendingWithTwoAttempts() {
+        store.enqueue("key", System.currentTimeMillis(), System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         store.markFailed("key");
         store.markFailed("key");
 
         // SQLite вычисляет CASE по старому значению attempts, поэтому после второй
         // ошибки событие ещё в очереди (поведение зафиксировано в AUDIT.md).
+        makeRetryDue("key");
         EventStore.Event event = store.nextPending();
         assertEquals("key", event.key);
         assertEquals(2, event.attempts);
@@ -139,11 +155,12 @@ public final class EventStoreTest {
 
     @Test
     public void thirdFailureKeepsEventPending() {
-        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+        store.enqueue("key", System.currentTimeMillis(), System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
 
+        makeRetryDue("key");
         EventStore.Event event = store.nextPending();
         assertEquals("key", event.key);
         assertEquals(3, event.attempts);
@@ -153,12 +170,13 @@ public final class EventStoreTest {
 
     @Test
     public void fourthFailureKeepsEventPending() {
-        store.enqueue("key", 1L, System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
+        store.enqueue("key", System.currentTimeMillis(), System.currentTimeMillis(), "VK", "Чат", "Иван", "текст");
         store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
         store.markFailed("key");
 
+        makeRetryDue("key");
         EventStore.Event event = store.nextPending();
         assertEquals("key", event.key);
         assertEquals(4, event.attempts);
@@ -259,6 +277,34 @@ public final class EventStoreTest {
         assertEquals(maxRows, keys.size());
         assertEquals("k" + (maxRows + extra - 1), keys.get(0));
         assertEquals("k" + extra, keys.get(keys.size() - 1));
+    }
+
+    @Test
+    public void upgradeFromVersion2KeepsQueuedEvents() throws Exception {
+        store.close();
+        context.deleteDatabase(DB);
+        File path = context.getDatabasePath(DB);
+        path.getParentFile().mkdirs();
+        SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(path, null);
+        db.execSQL("CREATE TABLE events (event_key TEXT PRIMARY KEY, ts INTEGER, source TEXT, "
+                + "chat TEXT, sender TEXT, text TEXT, status INTEGER DEFAULT 0, "
+                + "attempts INTEGER DEFAULT 0, received_at INTEGER, sent_at INTEGER)");
+        db.execSQL("INSERT INTO events (event_key, ts, source, chat, sender, text, status, attempts, received_at) "
+                + "VALUES ('old', 5, 'VK', 'Чат', 'Иван', 'сообщение', 0, 0, 5)");
+        db.setVersion(2);
+        db.close();
+
+        store = new EventStore(context);
+
+        EventStore.Event event = store.nextPending();
+        assertEquals("old", event.key);
+        assertEquals("сообщение", event.text);
+        assertEquals(5, event.receivedAt);
+    }
+
+    private void makeRetryDue(String key) {
+        store.getWritableDatabase().execSQL("UPDATE events SET last_attempt_at=? WHERE event_key=?",
+                new Object[]{System.currentTimeMillis() - 16 * 60_000L, key});
     }
 
     private static int maxRows() throws Exception {

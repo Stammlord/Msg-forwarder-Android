@@ -12,7 +12,7 @@ import java.util.List;
 /** Персистентная очередь событий с дедупликацией по ключу сообщения. */
 final class EventStore extends SQLiteOpenHelper {
     private static final String DB = "relay.db";
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
     private static final String TABLE = "events";
     private static final int MAX_ROWS = 5000;
 
@@ -24,16 +24,31 @@ final class EventStore extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         // Удаленные строки должны возвращать место в файле БД, иначе флеш растет бесконтрольно.
         db.execSQL("PRAGMA auto_vacuum=FULL");
-        db.execSQL("CREATE TABLE " + TABLE + " ("
+        createTable(db);
+    }
+
+    private static void createTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE + " ("
                 + "event_key TEXT PRIMARY KEY, ts INTEGER, source TEXT, chat TEXT, sender TEXT, "
                 + "text TEXT, status INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0, "
-                + "received_at INTEGER, sent_at INTEGER)");
+                + "received_at INTEGER, sent_at INTEGER, last_attempt_at INTEGER)");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE);
-        onCreate(db);
+        if (oldVersion < 2) {
+            // v1 → v3: сохраняем очередь, добавляем received_at/sent_at/last_attempt_at.
+            db.execSQL("ALTER TABLE " + TABLE + " RENAME TO " + TABLE + "_v1");
+            createTable(db);
+            db.execSQL("INSERT INTO " + TABLE
+                    + " (event_key, ts, source, chat, sender, text, status, attempts, received_at)"
+                    + " SELECT event_key, ts, source, chat, sender, text, status, attempts, ts"
+                    + " FROM " + TABLE + "_v1");
+            db.execSQL("DROP TABLE " + TABLE + "_v1");
+        } else if (oldVersion < 3) {
+            // v2 → v3: время последней попытки нужно для корректного бэкоффа.
+            db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN last_attempt_at INTEGER");
+        }
     }
 
     boolean enqueue(String key, long ts, long receivedAt, String source, String chat, String sender, String text) {
@@ -66,18 +81,19 @@ final class EventStore extends SQLiteOpenHelper {
     Event nextPending() {
         SQLiteDatabase db = getReadableDatabase();
         long now = System.currentTimeMillis();
-        // Берём кандидатов подходящих по backoff (attempts=0 или прошло достаточно времени с последней попытки)
-        // sent_at обновляется только при успехе, для неудач используем ts + backoff как эвристику следующего окна.
-        // Упрощённый подход: выбираем статус=0, сортируем по ts, в цикле пропускаем те, чей backoff не истёк.
-        Cursor cursor = db.query(TABLE, new String[]{"event_key", "ts", "source", "chat", "sender", "text", "attempts", "received_at", "sent_at"},
+        // Выбираем самые старые ожидающие события; события на бэкоффе пропускаем.
+        // Бэкофф считается от времени последней попытки, а не от времени сообщения:
+        // иначе старая запись в очереди сожгла бы все попытки подряд без ожидания.
+        Cursor cursor = db.query(TABLE, new String[]{"event_key", "ts", "source", "chat", "sender", "text",
+                        "attempts", "received_at", "sent_at", "last_attempt_at"},
                 "status=0", null, null, null, "ts ASC", "10");
         try {
             while (cursor.moveToNext()) {
                 int attempts = cursor.getInt(6);
                 long ts = cursor.getLong(1);
                 if (attempts > 0) {
-                    long nextAttemptAt = ts + backoffMs(attempts);
-                    if (now < nextAttemptAt) {
+                    long lastAttempt = cursor.isNull(9) ? 0 : cursor.getLong(9);
+                    if (lastAttempt > 0 && now < lastAttempt + backoffMs(attempts)) {
                         continue; // ещё рано ретраить это событие
                     }
                 }
@@ -98,8 +114,9 @@ final class EventStore extends SQLiteOpenHelper {
 
     void markFailed(String key) {
         SQLiteDatabase db = getWritableDatabase();
-        db.execSQL("UPDATE " + TABLE + " SET attempts=attempts+1, status=CASE WHEN attempts+1>=5 THEN 2 ELSE 0 END "
-                + "WHERE event_key=?", new Object[]{key});
+        db.execSQL("UPDATE " + TABLE + " SET attempts=attempts+1, last_attempt_at=?, "
+                + "status=CASE WHEN attempts+1>=5 THEN 2 ELSE 0 END "
+                + "WHERE event_key=?", new Object[]{System.currentTimeMillis(), key});
     }
 
     int countByStatus(int status) {

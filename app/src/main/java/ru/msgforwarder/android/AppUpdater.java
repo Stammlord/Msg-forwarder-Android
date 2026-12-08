@@ -209,10 +209,8 @@ final class AppUpdater {
                 continue;
             }
             String url = asset.optString("browser_download_url", "");
-            if (url.isEmpty()) {
-                url = asset.optString("url", "");
-            }
             if (!url.isEmpty()) {
+                // Только прямая ссылка на файл: asset.url отдаёт JSON-метаданные, а не APK.
                 return url;
             }
         }
