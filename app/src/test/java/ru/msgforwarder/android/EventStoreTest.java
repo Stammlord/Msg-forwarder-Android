@@ -302,6 +302,31 @@ public final class EventStoreTest {
         assertEquals(5, event.receivedAt);
     }
 
+    @Test
+    public void queueDiagnosticsReportOldestRetryingAndSize() {
+        long now = System.currentTimeMillis();
+        assertEquals(0, store.oldestPendingAt());
+        assertEquals(0, store.retryingCount());
+
+        store.enqueue("a", now - 5000, now - 5000, "VK", "Чат", "Иван", "1");
+        store.enqueue("b", now, now - 1000, "VK", "Чат", "Иван", "2");
+        assertEquals(now - 5000, store.oldestPendingAt());
+        assertEquals(0, store.retryingCount());
+        assertTrue(store.sizeBytes() > 0);
+
+        store.markFailed("a");
+        assertEquals(1, store.retryingCount());
+
+        store.markSent("b", now);
+        assertEquals(now - 5000, store.oldestPendingAt());
+
+        for (int i = 0; i < 4; i++) {
+            store.markFailed("a");
+        }
+        assertEquals(0, store.oldestPendingAt());
+        assertEquals(1, store.failedCount());
+    }
+
     private void makeRetryDue(String key) {
         store.getWritableDatabase().execSQL("UPDATE events SET last_attempt_at=? WHERE event_key=?",
                 new Object[]{System.currentTimeMillis() - 16 * 60_000L, key});

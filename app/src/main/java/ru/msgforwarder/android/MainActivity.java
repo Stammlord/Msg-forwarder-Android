@@ -1,6 +1,7 @@
 package ru.msgforwarder.android;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.ClipData;
@@ -24,12 +25,18 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
+    private static final long CHECK_INTERVAL_MS = 60L * 60L * 1000L;
+    private static final String RELEASES_PAGE =
+            "https://github.com/Stammlord/Msg-forwarder-Android/releases/latest";
     private SecretStore store;
     private EventStore events;
     private LogStore log;
@@ -230,6 +237,7 @@ public final class MainActivity extends Activity {
             refresh();
         });
         findViewById(R.id.share).setOnClickListener(v -> shareLog());
+        findViewById(R.id.clear_log).setOnClickListener(v -> confirmClearLog());
         findViewById(R.id.update_app).setOnClickListener(v -> checkRelease(true));
         updateInstall.setOnClickListener(v -> installUpdate());
         findViewById(R.id.restart).setOnClickListener(v -> restartService());
@@ -241,7 +249,7 @@ public final class MainActivity extends Activity {
         });
         findViewById(R.id.battery).setOnClickListener(v -> openBatteryOptimization());
 
-        RelayService.start(this);
+        RelayService.start(this, "activity");
         VkRelayListener.reconnect(this);
         refresh();
         checkRelease(false);
@@ -361,6 +369,14 @@ public final class MainActivity extends Activity {
         if (updating) {
             return;
         }
+        if (!manual && System.currentTimeMillis() - AppUpdater.lastAttemptAt(this) < CHECK_INTERVAL_MS) {
+            // Автопроверка не чаще раза в час: не тратим лимит GitHub API на каждый запуск.
+            AppUpdater.Release cached = AppUpdater.lastKnown(this);
+            if (cached != null) {
+                showCachedRelease(cached);
+            }
+            return;
+        }
         updating = true;
         final Button button = findViewById(R.id.update_app);
         if (manual) {
@@ -369,6 +385,7 @@ public final class MainActivity extends Activity {
             log.append("updateCheck start");
         }
         versionLatest.setText(R.string.version_checking);
+        AppUpdater.markAttempt(this);
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             String latestText;
@@ -377,10 +394,10 @@ public final class MainActivity extends Activity {
             AppUpdater.Release available = null;
             try {
                 AppUpdater.Release release = AppUpdater.check();
+                AppUpdater.saveLastKnown(app, release);
                 int current = AppUpdater.currentVersion(app);
-                String releaseName = release.name == null || release.name.isEmpty()
-                        ? release.tag : release.name;
-                available = release.versionCode >= current ? release : null;
+                String releaseName = displayName(release);
+                available = release.versionCode > current ? release : null;
                 if (release.versionCode > current) {
                     latestText = getString(R.string.version_latest_new, releaseName, release.tag);
                     message = getString(R.string.update_ready, release.tag);
@@ -396,9 +413,29 @@ public final class MainActivity extends Activity {
                     }
                 }
             } catch (Exception e) {
-                latestText = getString(R.string.version_latest_error, LogStore.describe(e));
-                message = getString(R.string.update_error, LogStore.describe(e));
-                log.append("updateError " + LogStore.describe(e));
+                String detail = LogStore.describe(e);
+                AppUpdater.Release cached = AppUpdater.lastKnown(app);
+                int current = 0;
+                try {
+                    current = AppUpdater.currentVersion(app);
+                } catch (Exception ignored) {
+                    // Версия недоступна — кэш всё равно можно показать.
+                }
+                if (cached != null) {
+                    latestText = getString(R.string.version_latest_cached,
+                            formatCheckTime(AppUpdater.lastCheckedAt(app)),
+                            displayName(cached), cached.tag);
+                    available = cached.versionCode > current ? cached : null;
+                    log.append("updateCheck cached version=" + cached.versionCode);
+                } else {
+                    latestText = getString(R.string.version_latest_error, detail);
+                }
+                message = getString(R.string.update_error, detail);
+                log.append("updateError " + detail);
+                if (manual) {
+                    // API мог быть заблокирован лимитом — страница релизов откроется в браузере.
+                    pageUrl = RELEASES_PAGE;
+                }
             }
             final String latest = latestText;
             final String result = message;
@@ -416,6 +453,28 @@ public final class MainActivity extends Activity {
                 }
             });
         }, "app-updater").start();
+    }
+
+    /** Показывает последнюю успешную проверку, не обращаясь к сети. */
+    private void showCachedRelease(AppUpdater.Release cached) {
+        int current = 0;
+        try {
+            current = AppUpdater.currentVersion(this);
+        } catch (Exception ignored) {
+            // Сравнение не удалось — установку всё равно проверит compareInstall.
+        }
+        versionLatest.setText(getString(R.string.version_latest_cached,
+                formatCheckTime(AppUpdater.lastCheckedAt(this)), displayName(cached), cached.tag));
+        pendingRelease = cached.versionCode > current ? cached : null;
+        updateInstall.setEnabled(pendingRelease != null && !installing);
+    }
+
+    private static String displayName(AppUpdater.Release release) {
+        return release.name == null || release.name.isEmpty() ? release.tag : release.name;
+    }
+
+    private static String formatCheckTime(long millis) {
+        return new SimpleDateFormat("dd.MM HH:mm", Locale.US).format(new Date(millis));
     }
 
     /** Скачивает APK последнего релиза и открывает системный установщик. */
@@ -512,7 +571,7 @@ public final class MainActivity extends Activity {
     private void restartService() {
         RelayService.setEnabled(this, true);
         stopService(new Intent(this, RelayService.class));
-        RelayService.start(this);
+        RelayService.start(this, "restart");
         log.append("service=restartRequested");
         refresh();
     }
@@ -547,6 +606,20 @@ public final class MainActivity extends Activity {
         }
         log.append("batterySettingsError " + lastError);
         Toast.makeText(this, getString(R.string.battery_error, lastError), Toast.LENGTH_LONG).show();
+    }
+
+    /** Очистка диагностического лога только после подтверждения. */
+    private void confirmClearLog() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.clear_log_title)
+                .setMessage(R.string.clear_log_message)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.clear, (dialog, which) -> {
+                    log.clear();
+                    log.append("log=cleared");
+                    refresh();
+                })
+                .show();
     }
 
     private void shareLog() {

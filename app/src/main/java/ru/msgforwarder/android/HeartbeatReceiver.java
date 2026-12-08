@@ -10,7 +10,7 @@ public final class HeartbeatReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         try {
             // Учитывает паузу «Остановить сервис» и сам выбирает startForegroundService.
-            RelayService.start(context);
+            RelayService.start(context, "heartbeat");
         } catch (Throwable t) {
             // На части прошивок фоновый старт сервиса может быть запрещён — heartbeat не должен падать.
             new LogStore(context).append("heartbeatStartError " + LogStore.describe(t));

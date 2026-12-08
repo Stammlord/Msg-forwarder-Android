@@ -134,6 +134,37 @@ final class EventStore extends SQLiteOpenHelper {
         return countByStatus(0);
     }
 
+    /** Время получения самого старого события в очереди (0, если очередь пуста). */
+    long oldestPendingAt() {
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor cursor = db.rawQuery("SELECT MIN(received_at) FROM " + TABLE + " WHERE status=0", null);
+        try {
+            return cursor.moveToFirst() && !cursor.isNull(0) ? cursor.getLong(0) : 0;
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /** Сколько событий уже имели неудачные попытки и ждут повтора. */
+    int retryingCount() {
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + TABLE + " WHERE status=0 AND attempts>0", null);
+        try {
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /** Размер файла БД в байтах для диагностики. */
+    long sizeBytes() {
+        try {
+            return new java.io.File(getReadableDatabase().getPath()).length();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     int sentCount() {
         return countByStatus(1);
     }

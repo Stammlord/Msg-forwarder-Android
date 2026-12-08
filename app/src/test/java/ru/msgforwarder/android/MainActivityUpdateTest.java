@@ -1,10 +1,12 @@
 package ru.msgforwarder.android;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Application;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
@@ -20,6 +22,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 
@@ -111,5 +114,23 @@ public final class MainActivityUpdateTest {
         View button = activity.findViewById(R.id.update_install);
         assertNotNull(button);
         assertTrue(!button.isEnabled());
+    }
+
+    @Test
+    public void cachedSameVersionDoesNotEnableInstallButton() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        int current = AppUpdater.currentVersion(app);
+        AppUpdater.saveLastKnown(app, new AppUpdater.Release(current, String.valueOf(current),
+                "тест", "https://github.com/Stammlord/Msg-forwarder-Android/releases/tag/" + current,
+                "https://github.com/Stammlord/Msg-forwarder-Android/releases/download/" + current + "/app-debug.apk",
+                "0000000000000000000000000000000000000000000000000000000000000000"));
+
+        ActivityController<MainActivity> second = Robolectric.buildActivity(MainActivity.class).setup();
+        try {
+            View button = second.get().findViewById(R.id.update_install);
+            assertFalse(button.isEnabled());
+        } finally {
+            second.pause().stop().destroy();
+        }
     }
 }

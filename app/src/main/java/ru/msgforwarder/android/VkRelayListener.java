@@ -94,14 +94,21 @@ public final class VkRelayListener extends NotificationListenerService {
         super.onCreate();
         store = new EventStore(this);
         log = new LogStore(this);
-        RelayService.start(this);
+        RelayService.start(this, "listener");
     }
 
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
         connected = true;
-        log.append("listener=connected");
+        int active = 0;
+        try {
+            StatusBarNotification[] list = getActiveNotifications();
+            active = list == null ? 0 : list.length;
+        } catch (Throwable t) {
+            log.append("listener=activeError " + LogStore.describe(t));
+        }
+        log.append("listener=connected active=" + active);
     }
 
     @Override
@@ -137,12 +144,15 @@ public final class VkRelayListener extends NotificationListenerService {
         }
 
         int added = 0;
+        int duplicates = 0;
+        boolean keysLogged = false;
         Parcelable[] raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
         // Канал сообщений VK Messenger — private_messages_ver2. Уведомления других каналов
         // без MessagingStyle (звонки, служебные) не пересылаем; сообщения из бесед могут
         // приходить на другом канале, но с массивом android.messages.
         String channelId = notification.getChannelId();
         if (raw == null && channelId != null && !MESSAGE_CHANNEL.equals(channelId)) {
+            log.append("skipChannel=" + channelId);
             return;
         }
         if (raw != null) {
@@ -170,11 +180,14 @@ public final class VkRelayListener extends NotificationListenerService {
                 if (senderName.isEmpty() && !chat.isEmpty()) {
                     senderName = chat;
                 }
-                if (added == 0) {
-                    log.append("msgKeys=" + message.keySet());
+                if (!keysLogged) {
+                    keysLogged = true;
+                    log.append("msgKeys=" + keyList(message.keySet()));
                 }
                 if (enqueue(ts, chat, senderName, text.toString())) {
                     added++;
+                } else {
+                    duplicates++;
                 }
             }
         }
@@ -184,11 +197,17 @@ public final class VkRelayListener extends NotificationListenerService {
             if (text != null && text.length() > 0) {
                 if (enqueue(sbn.getPostTime(), chat, chat, text.toString())) {
                     added++;
+                } else {
+                    duplicates++;
                 }
             }
         }
+        if (added > 0 || duplicates > 0) {
+            log.append("accepted=" + added + " duplicates=" + duplicates);
+        } else {
+            log.append("postedEmpty pkg=" + sbn.getPackageName() + " channel=" + channelId);
+        }
         if (added > 0) {
-            log.append("accepted=" + added);
             RelayService.wake(this);
         }
     }
@@ -203,6 +222,18 @@ public final class VkRelayListener extends NotificationListenerService {
         }
         String key = hash("VK|" + chat + "|" + ts + "|" + sender + "|" + cleanText);
         return store.enqueue(key, ts, System.currentTimeMillis(), "VK", chat, sender, cleanText);
+    }
+
+    /** Ключи Bundle одной строкой: [text,sender,time] вместо бесполезного KeySet@hash. */
+    private static String keyList(java.util.Set<String> keys) {
+        StringBuilder out = new StringBuilder("[");
+        for (String key : keys) {
+            if (out.length() > 1) {
+                out.append(',');
+            }
+            out.append(key);
+        }
+        return out.append(']').toString();
     }
 
     private static String clean(String value) {

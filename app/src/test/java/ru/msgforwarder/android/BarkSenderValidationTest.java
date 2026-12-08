@@ -140,6 +140,15 @@ public final class BarkSenderValidationTest {
         assertTrue(error.getMessage().contains("16 байт"));
     }
 
+    @Test
+    public void describeErrorIncludesBarkMessage() {
+        assertEquals("Bark HTTP 400: failed to get device token",
+                BarkSender.describeError(400, "{\"code\":400,\"message\":\"failed to get device token\"}"));
+        assertEquals("Bark HTTP 403: blocked", BarkSender.describeError(403, "blocked"));
+        assertEquals("Bark HTTP 500", BarkSender.describeError(500, ""));
+        assertEquals("Bark HTTP 500", BarkSender.describeError(500, null));
+    }
+
     private static SecretStore mockStore(String server, String deviceKey,
                                          boolean encrypt, String encryptionKey) {
         SecretStore mockStore = mock(SecretStore.class);

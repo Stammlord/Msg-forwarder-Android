@@ -8,10 +8,13 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.net.ConnectivityManager;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -34,8 +37,10 @@ public final class RelayService extends Service {
     static final String ACTION_SENT = "ru.msgforwarder.android.SENT";
     static final String ACTION_FAILED = "ru.msgforwarder.android.FAILED";
     static final String EXTRA_KEY = "event_key";
+    static final String EXTRA_REASON = "start_reason";
     static final String PREFS = "relay";
     static final String KEY_ENABLED = "relay_enabled";
+    private static final String KEY_LAST_HEARTBEAT = "last_heartbeat_at";
 
     private static volatile boolean wakeRequested;
 
@@ -49,6 +54,12 @@ public final class RelayService extends Service {
     private long lastHeartbeat;
     private long lastProbe;
     private volatile boolean probing;
+    private boolean firstCommand = true;
+    private int lastTrimLevel = Integer.MIN_VALUE;
+
+    private android.content.SharedPreferences prefs() {
+        return getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
 
     /** Включён ли мост; «Остановить сервис» ставит false до ручного перезапуска. */
     static boolean isEnabled(Context context) {
@@ -63,19 +74,19 @@ public final class RelayService extends Service {
 
     /** Запуск с учётом паузы: используется boot, heartbeat, слушателем и при старте. */
     static void start(Context context) {
+        start(context, "unknown");
+    }
+
+    static void start(Context context, String reason) {
         if (!isEnabled(context)) {
             return;
         }
-        startNow(context);
+        startNow(context, reason);
     }
 
-    /** Принудительный запуск по явному действию пользователя (тест/перезапуск). */
-    static void startForced(Context context) {
-        startNow(context);
-    }
-
-    private static void startNow(Context context) {
+    private static void startNow(Context context, String reason) {
         Intent intent = new Intent(context, RelayService.class);
+        intent.putExtra(EXTRA_REASON, reason);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(intent);
         } else {
@@ -86,13 +97,13 @@ public final class RelayService extends Service {
     /** Разбудить рабочий поток сразу после постановки события в очередь. */
     static void wake(Context context) {
         wakeRequested = true;
-        start(context);
+        start(context, "wake");
     }
 
     /** Тестовая отправка: работает и при нажатой паузе. */
     static void wakeForced(Context context) {
         wakeRequested = true;
-        startForced(context);
+        startNow(context, "test");
     }
 
     private void notifyResult(String action, String key) {
@@ -118,12 +129,46 @@ public final class RelayService extends Service {
         lastProbe = startedAt;
         executor.execute(this::loop);
         scheduleHeartbeat();
-        log.append("service=started");
+        log.append("service=started version=" + versionText()
+                + " sdk=" + Build.VERSION.SDK_INT
+                + " device=" + Build.MANUFACTURER + " " + Build.MODEL);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (firstCommand) {
+            firstCommand = false;
+            String reason = intent == null ? "sticky" : intent.getStringExtra(EXTRA_REASON);
+            log.append("service=reason " + (reason == null ? "unknown" : reason));
+        } else if (intent == null) {
+            log.append("service=stickyRestart");
+        }
         return START_STICKY;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        log.append("service=taskRemoved");
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        if (level != lastTrimLevel) {
+            lastTrimLevel = level;
+            log.append("service=memoryTrim level=" + level);
+        }
+        super.onTrimMemory(level);
+    }
+
+    private String versionText() {
+        try {
+            android.content.pm.PackageInfo info = getPackageManager()
+                    .getPackageInfo(getPackageName(), 0);
+            return info.versionName + " (" + info.versionCode + ")";
+        } catch (Exception e) {
+            return "?";
+        }
     }
 
     @Override
@@ -161,10 +206,21 @@ public final class RelayService extends Service {
                 if (now - lastHeartbeat >= HEARTBEAT_MS) {
                     lastHeartbeat = now;
                     boolean listenerConnected = VkRelayListener.isConnected();
-                    log.append("heartbeat uptime=" + ((now - startedAt) / 1000L)
+                    long previous = prefs().getLong(KEY_LAST_HEARTBEAT, 0);
+                    long lateMin = previous > 0
+                            ? Math.max(0, (now - previous - HEARTBEAT_MS) / 60000L) : 0;
+                    prefs().edit().putLong(KEY_LAST_HEARTBEAT, now).apply();
+                    long oldest = store.oldestPendingAt();
+                    log.append("heartbeat late=" + lateMin + "min"
+                            + " uptime=" + ((now - startedAt) / 1000L)
                             + " sent=" + store.sentCount()
                             + " failed=" + store.failedCount()
                             + " pending=" + store.pendingCount()
+                            + " oldest=" + (oldest > 0 ? ((now - oldest) / 60000L) + "min" : "-")
+                            + " retry=" + store.retryingCount()
+                            + " db=" + (store.sizeBytes() / 1024L) + "KB"
+                            + " network=" + networkState()
+                            + " battery=" + batteryState()
                             + " listener=" + (listenerConnected ? 1 : 0));
                     if (!listenerConnected) {
                         VkRelayListener.reconnect(RelayService.this);
@@ -186,10 +242,13 @@ public final class RelayService extends Service {
                 long wakeStart = System.currentTimeMillis();
                 try {
                     wakeLock.acquire(WAKE_TIMEOUT_MS);
-                    sender.send(event);
+                    int code = sender.send(event);
                     long sentAt = System.currentTimeMillis();
                     store.markSent(event.key, sentAt);
-                    log.append("sent key=" + shortKey(event.key) + " delay=" + formatDelay(sentAt - event.receivedAt) + " min wake=" + (sentAt - wakeStart) + "ms");
+                    log.append("sent key=" + shortKey(event.key) + " http=" + code
+                            + " encrypted=" + (sender.isEncrypting() ? 1 : 0)
+                            + " delay=" + formatDelay(sentAt - event.receivedAt)
+                            + " min wake=" + (sentAt - wakeStart) + "ms");
                     notifyResult(ACTION_SENT, event.key);
                 } catch (Throwable t) {
                     store.markFailed(event.key);
@@ -276,6 +335,48 @@ public final class RelayService extends Service {
 
     private static String shortKey(String key) {
         return key == null || key.length() < 8 ? "?" : key.substring(0, 8);
+    }
+
+    /** Тип активной сети для heartbeat: wifi/mobile/none. */
+    private String networkState() {
+        try {
+            ConnectivityManager manager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (manager == null) {
+                return "?";
+            }
+            android.net.NetworkInfo info = manager.getActiveNetworkInfo();
+            if (info == null || !info.isConnected()) {
+                return "none";
+            }
+            if (info.getType() == ConnectivityManager.TYPE_WIFI) {
+                return "wifi";
+            }
+            if (info.getType() == ConnectivityManager.TYPE_MOBILE) {
+                return "mobile";
+            }
+            return String.valueOf(info.getTypeName());
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    /** Заряд и признак зарядки для heartbeat: объясняет Doze и убийства процесса. */
+    private String batteryState() {
+        try {
+            Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery == null) {
+                return "?";
+            }
+            int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            int percent = level >= 0 && scale > 0 ? level * 100 / scale : -1;
+            boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL;
+            return percent + (charging ? "%+chg" : "%");
+        } catch (Throwable t) {
+            return "?";
+        }
     }
 
     private void createChannel() {

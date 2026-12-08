@@ -54,6 +54,7 @@ public final class HeartbeatReceiverTest {
         ArgumentCaptor<Intent> captor = ArgumentCaptor.forClass(Intent.class);
         verify(context).startForegroundService(captor.capture());
         assertEquals(RelayService.class.getName(), captor.getValue().getComponent().getClassName());
+        assertEquals("heartbeat", captor.getValue().getStringExtra(RelayService.EXTRA_REASON));
     }
 
     @Test

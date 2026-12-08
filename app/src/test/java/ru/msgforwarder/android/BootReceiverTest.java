@@ -1,6 +1,7 @@
 package ru.msgforwarder.android;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -33,6 +34,7 @@ public final class BootReceiverTest {
         app = RuntimeEnvironment.getApplication();
         prefs = app.getSharedPreferences(RelayService.PREFS, Context.MODE_PRIVATE);
         prefs.edit().clear().commit();
+        new LogStore(app).clear();
     }
 
     private Context mockContext() {
@@ -53,6 +55,7 @@ public final class BootReceiverTest {
         verify(context).startForegroundService(captor.capture());
         Intent started = captor.getValue();
         assertEquals(RelayService.class.getName(), started.getComponent().getClassName());
+        assertEquals("boot", started.getStringExtra(RelayService.EXTRA_REASON));
     }
 
     @Test
@@ -64,6 +67,29 @@ public final class BootReceiverTest {
 
         verify(context, never()).startForegroundService(any());
         verify(context, never()).startService(any());
+    }
+
+    @Test
+    public void packageReplacedRestartsRelayService() {
+        Context context = mockContext();
+
+        new BootReceiver().onReceive(context, new Intent(Intent.ACTION_MY_PACKAGE_REPLACED));
+
+        ArgumentCaptor<Intent> captor = ArgumentCaptor.forClass(Intent.class);
+        verify(context).startForegroundService(captor.capture());
+        assertEquals(RelayService.class.getName(), captor.getValue().getComponent().getClassName());
+        assertEquals("update", captor.getValue().getStringExtra(RelayService.EXTRA_REASON));
+        assertTrue(new LogStore(app).tail(5).contains("service=startAfterUpdate"));
+    }
+
+    @Test
+    public void packageReplacedDoesNotStartPausedService() {
+        prefs.edit().putBoolean(RelayService.KEY_ENABLED, false).commit();
+        Context context = mockContext();
+
+        new BootReceiver().onReceive(context, new Intent(Intent.ACTION_MY_PACKAGE_REPLACED));
+
+        verify(context, never()).startForegroundService(any());
     }
 
     @Test

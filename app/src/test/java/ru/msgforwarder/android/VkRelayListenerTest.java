@@ -1,6 +1,7 @@
 package ru.msgforwarder.android;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
@@ -277,6 +278,33 @@ public final class VkRelayListenerTest {
         EventStore.Event event = events.nextPending();
         assertEquals("фото", event.text);
         assertEquals(777L, event.ts);
+    }
+
+    @Test
+    public void skippedChannelIsLogged() {
+        post(VK, extras("Чат", "Привет"), 1L, "other_channel");
+
+        assertEquals(0, events.pendingCount());
+        assertTrue(new LogStore(context).tail(5).contains("skipChannel=other_channel"));
+    }
+
+    @Test
+    public void msgKeysAreListedByName() {
+        post(VK, extrasWithMessages("Чат", message("hi", "Иван", 5L)), 5L);
+
+        String log = new LogStore(context).tail(5);
+        assertTrue(log.contains("msgKeys=["));
+        assertTrue(log.contains("text"));
+        assertFalse(log.contains("KeySet@"));
+    }
+
+    @Test
+    public void duplicatesAreCounted() {
+        Bundle extras = extras("Чат", "Привет");
+        post(VK, extras, 1000L);
+        post(VK, extras, 1000L);
+
+        assertTrue(new LogStore(context).tail(5).contains("duplicates=1"));
     }
 
     private void post(String pkg, Bundle extras, long postTime) {

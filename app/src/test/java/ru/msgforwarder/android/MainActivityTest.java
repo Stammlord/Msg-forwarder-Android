@@ -8,6 +8,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.AlertDialog;
 import android.app.Application;
 import android.content.ComponentName;
 import android.content.Context;
@@ -33,6 +34,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowToast;
 
 /** UI-настройки: значения по умолчанию, валидация и реакции на нажатия. */
@@ -350,6 +352,34 @@ public final class MainActivityTest {
 
         assertTrue(RelayService.isEnabled(context));
         assertNotEquals(activity.getString(R.string.status_stopped), text(R.id.status));
+    }
+
+    @Test
+    public void clearLogCancelKeepsLog() {
+        new LogStore(context).append("старый мусор");
+
+        activity.findViewById(R.id.clear_log).performClick();
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertTrue(new LogStore(context).tail(5).contains("старый мусор"));
+    }
+
+    @Test
+    public void clearLogConfirmationClearsLog() {
+        new LogStore(context).append("старый мусор");
+
+        activity.findViewById(R.id.clear_log).performClick();
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        String tail = new LogStore(context).tail(5);
+        assertFalse(tail.contains("старый мусор"));
+        assertTrue(tail.contains("log=cleared"));
     }
 
     private EditText editText(int id) {

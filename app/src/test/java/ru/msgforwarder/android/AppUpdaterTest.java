@@ -8,6 +8,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
+import android.content.Context;
 import android.content.pm.Signature;
 
 import org.json.JSONArray;
@@ -82,6 +83,52 @@ public final class AppUpdaterTest {
         assertEquals(HASH, AppUpdater.parseSha256("sha-256\n" + HASH.toUpperCase()));
         assertNull(AppUpdater.parseSha256("no hash here"));
         assertNull(AppUpdater.parseSha256(null));
+    }
+
+    @Test
+    public void describesHttpErrorWithGitHubMessageAndReset() {
+        String text = AppUpdater.describeHttpError(403,
+                "{\"message\":\"API rate limit exceeded for 1.2.3.4.\",\"documentation_url\":\"x\"}",
+                1796752007L);
+
+        assertTrue(text.startsWith("GitHub HTTP 403"));
+        assertTrue(text.contains("API rate limit exceeded"));
+        assertTrue(text.contains("лимит сбросится"));
+    }
+
+    @Test
+    public void describesHttpErrorWithoutBody() {
+        assertEquals("GitHub HTTP 403", AppUpdater.describeHttpError(403, "", 0));
+        assertEquals("GitHub HTTP 500: oops", AppUpdater.describeHttpError(500, "oops", 0));
+    }
+
+    @Test
+    public void lastKnownReleaseRoundTripsThroughPreferences() {
+        Application context = RuntimeEnvironment.getApplication();
+        context.getSharedPreferences("release_cache", Context.MODE_PRIVATE).edit().clear().commit();
+        assertNull(AppUpdater.lastKnown(context));
+        assertEquals(0, AppUpdater.lastAttemptAt(context));
+        assertEquals(0, AppUpdater.lastCheckedAt(context));
+
+        AppUpdater.Release release = new AppUpdater.Release(12, "12", "0.2.10",
+                "https://github.com/Stammlord/Msg-forwarder-Android/releases/tag/12",
+                "https://github.com/Stammlord/Msg-forwarder-Android/releases/download/12/app-debug.apk",
+                HASH);
+        AppUpdater.saveLastKnown(context, release);
+
+        AppUpdater.Release cached = AppUpdater.lastKnown(context);
+        assertNotNull(cached);
+        assertEquals(12, cached.versionCode);
+        assertEquals("12", cached.tag);
+        assertEquals("0.2.10", cached.name);
+        assertEquals(release.pageUrl, cached.pageUrl);
+        assertEquals(release.apkUrl, cached.apkUrl);
+        assertEquals(HASH, cached.sha256);
+        assertTrue(AppUpdater.lastCheckedAt(context) > 0);
+        assertTrue(AppUpdater.lastAttemptAt(context) > 0);
+
+        AppUpdater.markAttempt(context);
+        assertTrue(AppUpdater.lastAttemptAt(context) >= AppUpdater.lastCheckedAt(context));
     }
 
     @Test

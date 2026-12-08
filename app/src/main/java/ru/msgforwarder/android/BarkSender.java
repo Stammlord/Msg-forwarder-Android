@@ -33,7 +33,11 @@ final class BarkSender {
         this.store = store;
     }
 
-    void send(EventStore.Event event) throws Exception {
+    boolean isEncrypting() {
+        return store.getBoolean(KEY_ENCRYPT, false);
+    }
+
+    int send(EventStore.Event event) throws Exception {
         String server = store.get(KEY_SERVER, DEFAULT_SERVER).trim();
         Uri uri = Uri.parse(server);
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
@@ -101,19 +105,58 @@ final class BarkSender {
             }
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
-                throw new IllegalStateException("Bark HTTP " + code);
+                throw new IllegalStateException(describeError(code, readErrorBody(connection)));
             }
+            return code;
         } finally {
             if (connection != null) {
-                try {
-                    InputStream error = connection.getErrorStream();
-                    if (error != null) {
-                        error.close();
-                    }
-                } catch (Exception ignored) {
-                    // Закрытие best-effort.
-                }
                 connection.disconnect();
+            }
+        }
+    }
+
+    /** Код и текст ошибки Bark: сервер отвечает JSON с полем message. */
+    static String describeError(int code, String body) {
+        String message = "";
+        if (body != null && !body.isEmpty()) {
+            try {
+                message = new org.json.JSONObject(body).optString("message", "");
+            } catch (Exception ignored) {
+                message = body;
+            }
+        }
+        message = message.replace('\r', ' ').replace('\n', ' ').trim();
+        if (message.length() > 120) {
+            message = message.substring(0, 120);
+        }
+        return "Bark HTTP " + code + (message.isEmpty() ? "" : ": " + message);
+    }
+
+    private static String readErrorBody(HttpURLConnection connection) {
+        InputStream error = null;
+        try {
+            error = connection.getErrorStream();
+            if (error == null) {
+                return "";
+            }
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[1024];
+            int total = 0;
+            int read;
+            while (total < 2048 && (read = error.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+                total += read;
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception ignored) {
+            return "";
+        } finally {
+            if (error != null) {
+                try {
+                    error.close();
+                } catch (Exception ignored) {
+                    // best-effort
+                }
             }
         }
     }

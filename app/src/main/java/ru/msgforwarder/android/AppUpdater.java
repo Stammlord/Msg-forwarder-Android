@@ -1,6 +1,7 @@
 package ru.msgforwarder.android;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
@@ -16,8 +17,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -41,6 +44,15 @@ final class AppUpdater {
     private static final int TIMEOUT_MS = 20000;
     private static final String APK_NAME = "update.apk";
     private static final String USER_AGENT = "Msg-forwarder-Android";
+    private static final String CACHE_PREFS = "release_cache";
+    private static final String CACHE_CHECKED_AT = "checked_at";
+    private static final String CACHE_ATTEMPT_AT = "attempt_at";
+    private static final String CACHE_VERSION = "version";
+    private static final String CACHE_TAG = "tag";
+    private static final String CACHE_NAME = "name";
+    private static final String CACHE_PAGE = "page";
+    private static final String CACHE_APK = "apk";
+    private static final String CACHE_SHA = "sha256";
     private static final Pattern SHA256_PATTERN =
             Pattern.compile("SHA-?256[:\\s]+([0-9a-fA-F]{64})", Pattern.CASE_INSENSITIVE);
 
@@ -81,6 +93,53 @@ final class AppUpdater {
 
     static Release check() throws Exception {
         return source.check();
+    }
+
+    /** Последняя успешная проверка релиза; переживает перезапуск и сетевые сбои. */
+    static void saveLastKnown(Context context, Release release) {
+        if (release == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(CACHE_CHECKED_AT, now)
+                .putLong(CACHE_ATTEMPT_AT, now)
+                .putInt(CACHE_VERSION, release.versionCode)
+                .putString(CACHE_TAG, release.tag)
+                .putString(CACHE_NAME, release.name)
+                .putString(CACHE_PAGE, release.pageUrl)
+                .putString(CACHE_APK, release.apkUrl)
+                .putString(CACHE_SHA, release.sha256)
+                .apply();
+    }
+
+    static Release lastKnown(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE);
+        int version = prefs.getInt(CACHE_VERSION, 0);
+        String tag = prefs.getString(CACHE_TAG, null);
+        String page = prefs.getString(CACHE_PAGE, null);
+        String apk = prefs.getString(CACHE_APK, null);
+        String sha = prefs.getString(CACHE_SHA, null);
+        if (version <= 0 || tag == null || page == null || apk == null || sha == null) {
+            return null;
+        }
+        return new Release(version, tag, prefs.getString(CACHE_NAME, tag), page, apk, sha);
+    }
+
+    static long lastCheckedAt(Context context) {
+        return context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+                .getLong(CACHE_CHECKED_AT, 0);
+    }
+
+    static long lastAttemptAt(Context context) {
+        return context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+                .getLong(CACHE_ATTEMPT_AT, 0);
+    }
+
+    /** Отметка попытки: ограничивает частоту автоматических запросов к GitHub. */
+    static void markAttempt(Context context) {
+        context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(CACHE_ATTEMPT_AT, System.currentTimeMillis()).apply();
     }
 
     private static Release checkGitHub() throws Exception {
@@ -282,7 +341,14 @@ final class AppUpdater {
                     continue;
                 }
                 if (code < 200 || code >= 300) {
-                    throw new IllegalStateException("GitHub HTTP " + code);
+                    long reset = 0;
+                    try {
+                        reset = Long.parseLong(connection.getHeaderField("X-RateLimit-Reset"));
+                    } catch (Exception ignored) {
+                        // Заголовка может не быть.
+                    }
+                    throw new IllegalStateException(describeHttpError(code, readErrorBody(connection), reset)
+                            + resolvedHost(url));
                 }
                 long length = connection.getContentLengthLong();
                 if (length > MAX_APK_BYTES) {
@@ -307,6 +373,72 @@ final class AppUpdater {
             }
         }
         throw new IllegalStateException("Слишком много редиректов при загрузке обновления");
+    }
+
+    /** Понятная причина ошибки GitHub: сообщение из ответа и время сброса лимита. */
+    static String describeHttpError(int code, String body, long resetEpochSeconds) {
+        String message = "";
+        if (body != null && !body.isEmpty()) {
+            try {
+                message = new JSONObject(body).optString("message", "");
+            } catch (Exception ignored) {
+                message = body;
+            }
+        }
+        message = message.replace('\r', ' ').replace('\n', ' ').trim();
+        if (message.length() > 160) {
+            message = message.substring(0, 160);
+        }
+        StringBuilder out = new StringBuilder("GitHub HTTP ").append(code);
+        if (!message.isEmpty()) {
+            out.append(": ").append(message);
+        }
+        if (resetEpochSeconds > 0) {
+            out.append(" (лимит сбросится ")
+                    .append(new SimpleDateFormat("dd.MM HH:mm", Locale.US)
+                            .format(new Date(resetEpochSeconds * 1000L)))
+                    .append(")");
+        }
+        return out.toString();
+    }
+
+    /** IP, в который резолвится хост: помогает отличить блокировку DNS от ответа GitHub. */
+    private static String resolvedHost(URL url) {
+        try {
+            return " (" + url.getHost() + " → " + java.net.InetAddress.getByName(url.getHost()).getHostAddress() + ")";
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    /** Тело ответа об ошибке, не больше 4 КБ; сетевые исключения здесь не пробрасываются. */
+    private static String readErrorBody(HttpURLConnection connection) {
+        InputStream error = null;
+        try {
+            error = connection.getErrorStream();
+            if (error == null) {
+                return "";
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[2048];
+            int total = 0;
+            int read;
+            while (total < 4096 && (read = error.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+                total += read;
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception ignored) {
+            return "";
+        } finally {
+            if (error != null) {
+                try {
+                    error.close();
+                } catch (Exception ignored) {
+                    // best-effort
+                }
+            }
+        }
     }
 
     /** Разрешены только HTTPS и точные хосты GitHub без порта и пользовательских данных. */
